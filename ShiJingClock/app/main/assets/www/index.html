@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05070c">
+<meta name="color-scheme" content="dark">
+<title>时静 · 桌面时钟</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+
+  <div class="bg-layer" id="bgLayer"></div>
+  <div class="bg-glow bg-glow-a"></div>
+  <div class="bg-glow bg-glow-b"></div>
+  <div class="bg-tint" id="bgTint"></div>
+  <div class="bg-vignette"></div>
+  <div class="bg-grain"></div>
+
+  <div class="clock-stage" id="clockStage">
+    <header class="topbar">
+      <div class="date-block">
+        <div class="weekday-row">
+          <span id="weekday">星期日</span>
+          <span class="dot"></span>
+          <span id="dateText">1月1日</span>
+        </div>
+        <div class="lunar-row" id="lunarRow">
+          <span id="lunarText">农历冬月初一</span>
+          <span class="chip hidden" id="festivalChip">春节</span>
+          <span class="year-gz" id="yearGz">丙午马年</span>
+        </div>
+      </div>
+
+      <div class="weather-block" id="weatherBlock">
+        <div class="weather-icon" id="weatherIcon"></div>
+        <span class="weather-temp" id="weatherTemp">--°</span>
+        <span class="weather-desc" id="weatherDesc">天气</span>
+        <span class="weather-place" id="weatherCity">北京</span>
+        <span class="weather-range" id="weatherRange">-- / --</span>
+      </div>
+    </header>
+
+    <main class="hero">
+      <div class="time-row">
+        <div class="time" id="timeText">00:00</div>
+        <div class="flip-clock hidden" id="flipClock" aria-hidden="true"></div>
+        <div class="shiji-clock" id="shijiClock" aria-hidden="true">
+          <svg id="shijiSvg" viewBox="0 0 400 400" role="img" aria-label="时迹表盘"></svg>
+        </div>
+        <div class="seconds-wrap" id="secondsWrap">
+          <span class="seconds" id="secondsText">00</span>
+        </div>
+      </div>
+      <div class="hero-meta">
+        <span class="ampm hidden" id="ampm">上午</span>
+        <span class="hairline"></span>
+        <span id="greeting">上午好，愿此刻从容</span>
+      </div>
+    </main>
+
+    <aside class="todo-panel" id="todoPanel">
+      <div class="todo-head">
+        <span class="todo-title">日程</span>
+        <span class="todo-count" id="todoCount">0</span>
+        <button class="todo-add" id="todoAiBtn" type="button" aria-label="打开时静 AI 语音对话"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/></svg></button>
+        <button class="todo-add" id="todoAddBtn" aria-label="添加日程">+</button>
+      </div>
+      <div class="todo-list" id="todoList"></div>
+      <div class="todo-empty" id="todoEmpty">
+        <span>今天没有安排</span>
+        <small>轻触 + 添加一条</small>
+      </div>
+    </aside>
+
+    <footer class="footer" id="footerHint">
+      <span class="hint-dot"></span>
+      轻触屏幕显示设置 · 长按打开面板
+    </footer>
+
+    <button class="icon-btn settings-btn" id="settingsBtn" aria-label="打开设置">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3.1"></circle>
+        <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.36a1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.63 15a1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.64 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.63h.08a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.88V9a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"></path>
+      </svg>
+    </button>
+  </div>
+
+  <div class="scrim" id="scrim"></div>
+
+  <section class="panel" id="panel" aria-hidden="true" aria-label="设置面板">
+    <header class="panel-head">
+      <div>
+        <div class="panel-kicker">SHIJING · SETTINGS</div>
+        <h1>时静</h1>
+      </div>
+      <button class="icon-btn close-btn" id="closeBtn" aria-label="关闭设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
+    </header>
+
+    <nav class="tabs" aria-label="设置分类">
+      <button class="tab active" data-tab="look" type="button">外观</button>
+      <button class="tab" data-tab="shiji" type="button">时迹</button>
+      <button class="tab" data-tab="display" type="button">显示</button>
+      <button class="tab" data-tab="schedule" type="button">日程</button>
+      <button class="tab" data-tab="about" type="button">关于</button>
+    </nav>
+
+    <div class="panel-body" id="panelBody">
+
+      <section class="tab-page active" data-page="look">
+        <div class="section">
+          <div class="section-title">背景</div>
+          <div class="bg-grid" id="bgGrid"></div>
+          <div class="row-actions">
+            <label class="file-btn" for="bgFile">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"></rect><circle cx="8.5" cy="9.5" r="1.4"></circle><path d="M21 15l-4.5-4.5L7 20"></path></svg>
+              自选图片
+            </label>
+            <button class="text-btn" id="removeBgBtn" type="button">恢复默认</button>
+            <input type="file" id="bgFile" accept="image/*" hidden>
+          </div>
+          <div class="field">
+            <div class="field-top"><span>背景遮罩</span><output id="overlayVal">38%</output></div>
+            <input type="range" id="overlayRange" min="0" max="85" step="1" value="38" aria-label="背景遮罩">
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">时间颜色</div>
+          <div class="swatches" id="colorSwatches"></div>
+          <div class="field compact">
+            <div class="field-top"><span>色相</span><output id="hueVal">40°</output></div>
+            <input type="range" id="hueRange" min="0" max="360" step="1" value="40" class="hue-range" aria-label="色相">
+          </div>
+          <div class="field compact">
+            <div class="field-top"><span>饱和度</span><output id="satVal">26%</output></div>
+            <input type="range" id="satRange" min="0" max="70" step="1" value="26" aria-label="饱和度">
+          </div>
+          <div class="field compact">
+            <div class="field-top"><span>明度</span><output id="lightVal">93%</output></div>
+            <input type="range" id="lightRange" min="45" max="97" step="1" value="93" aria-label="明度">
+          </div>
+          <div class="hex-row">
+            <span class="hex-label">HEX</span>
+            <input type="text" id="hexInput" maxlength="7" spellcheck="false" aria-label="时间颜色十六进制值">
+            <span class="color-preview" id="colorPreview"></span>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">排版</div>
+          <div class="field">
+            <div class="field-top"><span>时钟大小</span><output id="scaleVal">100%</output></div>
+            <input type="range" id="scaleRange" min="80" max="120" step="1" value="100" aria-label="时钟大小">
+          </div>
+          <div class="seg-row">
+            <span>时间格式</span>
+            <div class="segmented" id="formatSeg">
+              <button type="button" data-format="24" class="active">24 小时</button>
+              <button type="button" data-format="12">12 小时</button>
+            </div>
+          </div>
+          <div class="seg-row">
+            <span>时间字体</span>
+            <div class="segmented" id="fontSeg">
+              <button type="button" data-font="outfit" class="active">细体</button>
+              <button type="button" data-font="mono">等宽</button>
+              <button type="button" data-font="serif">衬线</button>
+            </div>
+          </div>
+          <div class="seg-row">
+            <span>表现样式</span>
+            <div class="segmented" id="styleSeg">
+              <button type="button" data-style="classic" class="active">经典</button>
+              <button type="button" data-style="flip">翻页</button>
+              <button type="button" data-style="outline">描边</button>
+            </div>
+          </div>
+          <label class="switch-row">
+            <span class="switch-copy"><b>显示秒数</b><small>显示数字钟的秒数或时迹的秒盘</small></span>
+            <input type="checkbox" data-setting="showSeconds">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+        </div>
+      </section>
+
+      <section class="tab-page" data-page="shiji">
+        <div class="section">
+          <div class="section-title">时迹表盘</div>
+          <label class="switch-row">
+            <span class="switch-copy"><b>启用时迹</b><small>用双层旋转表盘替代数字时钟</small></span>
+            <input type="checkbox" data-setting="shijiEnabled">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <div class="hint">同心双环的外圈显示秒、内圈显示分。环绕双盘的分秒刻度延伸到屏幕边缘。</div>
+        </div>
+
+        <div class="section" id="shijiOptions">
+          <div class="section-title">表盘样式</div>
+          <div class="segmented" id="shijiStyleSeg">
+            <button type="button" data-shiji-variant="rings" class="active">同心双环</button>
+            <button type="button" data-shiji-variant="orbit">环绕双盘</button>
+          </div>
+          <div class="hint">也可以直接点击表盘中心，在两种样式之间切换。</div>
+          <div class="section-title swatches-title">秒盘颜色</div>
+          <div class="swatches" id="shijiSecondSwatches"></div>
+          <div class="section-title swatches-title">分盘颜色</div>
+          <div class="swatches" id="shijiMinuteSwatches"></div>
+          <div class="section-title swatches-title">秒针颜色</div>
+          <div class="swatches" id="shijiAccentSwatches"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">指针与刻度</div>
+          <label class="switch-row">
+            <span class="switch-copy"><b>中心数字时间</b><small>在表盘中心显示当前时间</small></span>
+            <input type="checkbox" data-setting="shijiShowDigital">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <label class="switch-row">
+            <span class="switch-copy"><b>轮盘数字</b><small>显示分盘和秒盘上的刻度数字</small></span>
+            <input type="checkbox" data-setting="shijiShowNumbers">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <label class="switch-row">
+            <span class="switch-copy"><b>红色秒针</b><small>显示中心表盘的秒针</small></span>
+            <input type="checkbox" data-setting="shijiShowSecondHand">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <div class="field">
+            <div class="field-top"><span>表盘大小</span><output id="shijiSizeVal">100%</output></div>
+            <input type="range" id="shijiSizeRange" min="75" max="115" step="1" value="100" aria-label="时迹表盘大小">
+          </div>
+        </div>
+      </section>
+
+      <section class="tab-page" data-page="display">
+        <div class="section">
+          <div class="section-title">桌面内容</div>
+          <label class="switch-row">
+            <span class="switch-copy"><b>显示农历</b><small>农历日期、干支与节日</small></span>
+            <input type="checkbox" data-setting="showLunar">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <label class="switch-row">
+            <span class="switch-copy"><b>显示天气</b><small>当前温度与今日高低温</small></span>
+            <input type="checkbox" data-setting="showWeather">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <label class="switch-row">
+            <span class="switch-copy"><b>显示日程</b><small>在桌面右侧显示待办</small></span>
+            <input type="checkbox" data-setting="showTodos">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <label class="switch-row">
+            <span class="switch-copy"><b>极简模式</b><small>隐藏其他内容，只把时间放在屏幕中央</small></span>
+            <input type="checkbox" data-setting="minimalMode">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div class="section">
+          <div class="section-title">天气城市</div>
+          <div class="city-current">
+            <div>
+              <div class="city-name" id="cityName">北京</div>
+              <div class="city-sub" id="citySub">默认城市</div>
+            </div>
+            <button class="text-btn" id="locBtn" type="button">使用当前位置</button>
+          </div>
+          <div class="search-row">
+            <input type="search" id="citySearch" placeholder="搜索城市，如 杭州" autocomplete="off" aria-label="搜索城市">
+            <button class="small-btn" id="citySearchBtn" type="button">搜索</button>
+          </div>
+          <div class="city-results" id="cityResults"></div>
+          <div class="hint">天气数据由 Open-Meteo 提供，无需密钥；断网时显示上次缓存。</div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">屏幕</div>
+          <label class="switch-row">
+            <span class="switch-copy"><b>亮度自适应</b><small>随环境光调节时静的屏幕亮度</small></span>
+            <input type="checkbox" data-setting="autoBrightness">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <div class="field">
+            <div class="field-top"><span>屏幕亮度</span><output id="brightVal">100%</output></div>
+            <input type="range" id="brightRange" min="10" max="100" step="1" value="100" aria-label="屏幕亮度">
+          </div>
+          <label class="switch-row">
+            <span class="switch-copy"><b>屏幕常亮</b><small>应用在前台时不自动息屏</small></span>
+            <input type="checkbox" data-setting="keepAwake">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <label class="switch-row">
+            <span class="switch-copy"><b>防烧屏微移位</b><small>每分钟轻微移动文字，保护 OLED</small></span>
+            <input type="checkbox" data-setting="burnIn">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div class="section">
+          <div class="section-title">屏幕方向</div>
+          <div class="seg-row">
+            <span>横屏 / 竖屏</span>
+            <div class="segmented" id="orientationSeg">
+              <button type="button" data-orient="landscape" class="active">横屏</button>
+              <button type="button" data-orient="portrait">竖屏</button>
+              <button type="button" data-orient="auto">自动</button>
+            </div>
+          </div>
+          <div class="hint">“自动”会跟随手机旋转；切换到竖屏后布局会自动变为上下结构。</div>
+        </div>
+      </section>
+
+      <section class="tab-page" data-page="schedule">
+        <div class="section schedule-ai">
+          <div class="row-actions">
+            <button id="aiOpen" type="button" class="primary-btn ai-voice"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/></svg> AI 语音对话</button>
+          </div>
+          <details id="aiConfigPanel">
+            <summary>AI API 设置 <span id="aiConfigState"></span></summary>
+            <form id="aiConfigForm" novalidate>
+            <p class="hint">发送时会将当前对话、所附图片和设备时间发给已配置的服务。识图需要支持视觉输入的模型。</p>
+            <label class="modal-field"><span>HTTPS 接口地址</span>
+              <input id="aiEndpoint" type="url" placeholder="https://api.deepseek.com" maxlength="500" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="modal-field"><span>模型名</span>
+              <input id="aiModel" type="text" maxlength="100" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="modal-field"><span>API Key</span>
+              <input id="aiKey" type="password" maxlength="4096" autocomplete="off">
+            </label>
+            <div class="row-actions">
+              <button id="aiConfigClear" type="button" class="text-btn">清除配置</button>
+              <button id="aiConfigSave" type="submit" class="primary-btn">保存配置</button>
+            </div>
+            </form>
+          </details>
+          <p id="aiStatus" class="hint" role="status" aria-live="polite"></p>
+        </div>
+        <div class="section">
+          <div class="schedule-head">
+            <div>
+              <div class="section-title">我的日程</div>
+              <div class="schedule-sub" id="scheduleSub">共 0 条</div>
+            </div>
+            <button class="primary-btn" id="addTaskBtn" type="button">+ 新建</button>
+          </div>
+          <div class="schedule-list" id="scheduleList"></div>
+          <div class="empty-state" id="scheduleEmpty">
+            <span>还没有日程</span>
+            <small>添加一条，它会出现在桌面右侧</small>
+          </div>
+          <button class="text-btn clear-done" id="clearDoneBtn" type="button">清除已完成</button>
+        </div>
+        <div class="section">
+          <div class="section-title">小提示</div>
+          <div class="hint">点击桌面上的日程可直接编辑；点左侧圆圈可标记完成。日程只保存在本机。</div>
+        </div>
+      </section>
+
+      <section class="tab-page" data-page="about">
+        <div class="about-hero">
+          <div class="about-mark">时</div>
+          <div>
+            <h2>时静</h2>
+            <p>让时间安静地停在屏幕上</p>
+          </div>
+        </div>
+        <div class="section">
+          <div class="about-list">
+            <div><span>使用方式</span><p>横屏或竖屏放置均可，应用会保持屏幕常亮。轻触屏幕显示设置按钮，长按空白处直接打开设置。</p></div>
+            <div><span>隐私</span><p>日程、外观与背景图片保存在本机。使用 AI 对话时，对话、附图和设备时间会发送给你配置的接口。天气请求包含所选城市的经纬度。</p></div>
+            <div><span>数据来源</span><p>天气与城市搜索：Open-Meteo。农历：系统 ICU 日历，离线时使用内置算法。</p></div>
+          </div>
+        </div>
+        <div class="section">
+          <div class="row-actions">
+            <button class="text-btn" id="resetLookBtn" type="button">恢复默认外观</button>
+            <button class="text-btn danger-text" id="exitBtn" type="button">退出应用</button>
+          </div>
+          <div class="version">时静 v1.6.2</div>
+        </div>
+      </section>
+
+    </div>
+  </section>
+
+  <div class="modal-backdrop" id="modalBackdrop"></div>
+
+  <div class="modal ai-chat" id="aiChat" role="dialog" aria-modal="true" aria-labelledby="aiChatTitle" hidden>
+    <div class="modal-head">
+      <h3 id="aiChatTitle">时静 AI</h3>
+      <button id="aiChatClose" class="icon-btn modal-close" type="button" aria-label="关闭对话">×</button>
+    </div>
+    <div id="aiMessages" class="ai-messages" role="log" aria-live="polite">
+      <p class="ai-message">可以说「明早九点开会，通知我」，也可以拍下课表或会议安排。</p>
+    </div>
+    <div id="aiAttachment" class="ai-attachment" hidden>
+      <img id="aiPreview" alt="待发送的日程图片">
+      <button id="aiRemoveImage" type="button" class="text-btn">移除图片</button>
+    </div>
+    <label class="ai-share"><input type="checkbox" id="aiShare"> 本次引用未完成日程</label>
+    <p id="aiChatStatus" class="hint" role="status"></p>
+    <div class="ai-composer">
+      <textarea id="aiSentence" rows="2" maxlength="500" placeholder="发消息给时静 AI" aria-label="消息"></textarea>
+      <button id="aiParse" type="button" class="primary-btn">发送</button>
+    </div>
+    <div class="row-actions ai-tools">
+      <button id="aiSpeak" type="button" class="text-btn ai-voice"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/></svg> <span id="aiSpeakLabel">语音</span></button>
+      <button id="aiPhoto" type="button" class="text-btn">拍照</button>
+      <button id="aiGallery" type="button" class="text-btn">选图</button>
+      <button id="aiChatConfig" type="button" class="text-btn">API 设置</button>
+    </div>
+  </div>
+
+  <div class="modal" id="taskModal" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+    <div class="modal-head">
+      <h3 id="taskModalTitle">新建日程</h3>
+      <button class="icon-btn modal-close" id="taskClose" aria-label="关闭" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
+    </div>
+    <label class="modal-field">
+      <span>事项</span>
+      <input type="text" id="taskTitle" maxlength="60" placeholder="例如：给妈妈打电话" autocomplete="off">
+    </label>
+    <div class="modal-grid">
+      <label class="modal-field"><span>日期</span><input type="date" id="taskDate"></label>
+      <label class="modal-field"><span>时间</span><input type="time" id="taskTime"></label>
+    </div>
+    <label class="modal-field">
+      <span>提醒方式</span>
+      <select id="taskReminder">
+        <option value="none">不提醒</option>
+        <option value="notification">系统通知</option>
+        <option value="alarm">指定日期响铃</option>
+        <option value="system_alarm">在系统时钟设置闹钟</option>
+      </select>
+    </label>
+    <p id="taskStatus" class="hint" role="status" aria-live="polite"></p>
+    <div class="modal-actions">
+      <button class="text-btn danger-text hidden" id="taskDelete" type="button">删除</button>
+      <div class="spacer"></div>
+      <button class="text-btn" id="taskCancel" type="button">取消</button>
+      <button class="primary-btn" id="taskSave" type="button">保存</button>
+    </div>
+  </div>
+
+  <div class="modal confirm" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-head">
+      <h3 id="confirmTitle">确认</h3>
+    </div>
+    <p class="confirm-text" id="confirmText"></p>
+    <div class="modal-actions">
+      <div class="spacer"></div>
+      <button class="text-btn" id="confirmCancel" type="button">取消</button>
+      <button class="primary-btn danger-btn" id="confirmOk" type="button">确定</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
+
+<script src="lunar.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
+
