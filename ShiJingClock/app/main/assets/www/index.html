@@ -64,7 +64,8 @@
       <div class="todo-head">
         <span class="todo-title">日程</span>
         <span class="todo-count" id="todoCount">0</span>
-        <button class="todo-add" id="todoAiBtn" type="button" aria-label="打开时静 AI 语音对话"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/></svg></button>
+        <button class="todo-add course-shortcut" type="button" id="courseShortcut" aria-label="打开课表">课</button>
+        <button class="todo-add" id="todoAiBtn" type="button" aria-label="打开时静 AI 问答"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M10 9a2 2 0 1 1 3 1.7c-.7.4-1 1-1 1.3m0 2h.01"/></svg></button>
         <button class="todo-add" id="todoAddBtn" aria-label="添加日程">+</button>
       </div>
       <div class="todo-list" id="todoList"></div>
@@ -105,6 +106,7 @@
       <button class="tab" data-tab="shiji" type="button">时迹</button>
       <button class="tab" data-tab="display" type="button">显示</button>
       <button class="tab" data-tab="schedule" type="button">日程</button>
+      <button class="tab" data-tab="courses" type="button">课表</button>
       <button class="tab" data-tab="about" type="button">关于</button>
     </nav>
 
@@ -319,12 +321,12 @@
       <section class="tab-page" data-page="schedule">
         <div class="section schedule-ai">
           <div class="row-actions">
-            <button id="aiOpen" type="button" class="primary-btn ai-voice"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/></svg> AI 语音对话</button>
+            <button id="aiOpen" type="button" class="primary-btn">AI 问答</button>
           </div>
           <details id="aiConfigPanel">
             <summary>AI API 设置 <span id="aiConfigState"></span></summary>
             <form id="aiConfigForm" novalidate>
-            <p class="hint">发送时会将当前对话、所附图片和设备时间发给已配置的服务。识图需要支持视觉输入的模型。</p>
+            <p class="hint">提问时会将当前问答内容、所附图片和设备时间发给已配置的服务。识图需要支持视觉输入的模型。</p>
             <label class="modal-field"><span>HTTPS 接口地址</span>
               <input id="aiEndpoint" type="url" placeholder="https://api.deepseek.com" maxlength="500" autocomplete="off" spellcheck="false">
             </label>
@@ -363,6 +365,111 @@
         </div>
       </section>
 
+      <section class="tab-page" data-page="courses">
+        <div class="section course-page">
+          <div class="schedule-head">
+            <div class="section-title">课表</div>
+            <button id="courseAdd" class="primary-btn" type="button">＋ 课程</button>
+          </div>
+          <div class="course-toolbar">
+            <select id="courseTable" aria-label="切换课表"></select>
+            <button id="courseTableEdit" class="text-btn" type="button">设置</button>
+            <button id="courseTableAdd" class="text-btn" type="button">新课表</button>
+          </div>
+          <div class="course-toolbar course-weeks">
+            <button id="coursePrev" class="text-btn" type="button" aria-label="上一周">‹</button>
+            <strong id="courseWeek"></strong>
+            <button id="courseNext" class="text-btn" type="button" aria-label="下一周">›</button>
+            <button id="courseToday" class="text-btn" type="button">本周</button>
+            <button id="courseTermView" class="text-btn" type="button" aria-pressed="false">全学期</button>
+            <select id="courseWeekPicker" aria-label="跳到指定周"></select>
+            <button id="courseDayView" class="text-btn" type="button" aria-pressed="false">今日</button>
+          </div>
+          <p id="courseUpcoming" class="hint"></p>
+          <div id="courseWeekView" class="course-scroll" tabindex="0" aria-label="一周课程，左右滑动查看">
+            <div id="courseGrid" class="course-grid"></div>
+          </div>
+          <div id="courseDayList" class="course-day-list" hidden></div>
+          <div id="courseUntimed" class="course-untimed" hidden></div>
+          <details class="course-import-help">
+            <summary>桌面小组件设置</summary>
+            <label class="course-opacity">默认背景透明度 <output id="courseWidgetTransparencyValue">50%</output>
+              <input id="courseWidgetTransparency" type="range" min="0" max="100" step="1" value="50">
+            </label>
+          </details>
+          <p id="courseStatus" class="hint" role="status" aria-live="polite"></p>
+          <div class="course-toolbar">
+            <button id="courseNotice" class="text-btn" type="button" title="仅当前课表安排课前提醒">提醒权限</button>
+            <button id="courseSchool" class="primary-btn" type="button">教务网站导入</button>
+            <button id="coursePdf" class="text-btn" type="button">导入 PDF</button>
+            <button id="courseImport" class="text-btn" type="button">导入文件</button>
+            <button id="courseExport" class="text-btn" type="button">导出备份</button>
+          </div>
+          <details class="course-import-help">
+            <summary>支持的导入格式</summary>
+            <p class="hint">可导入 PDF、时静 JSON 备份或 UTF-8 CSV。PDF 使用已配置的视觉模型识别，最多 6 页。CSV 首行列名为 课程,星期,开始,结束,教室,老师,起始周,结束周,周次。星期用 1–7，周次填每周、单周或双周。CSV 导入为一张新课表。</p>
+          </details>
+          <form id="courseSchoolForm" class="course-editor" hidden>
+            <h3 id="coursePreviewTitle">核对教务课表</h3>
+            <label>第 1 周开学日期<input id="courseSchoolStart" type="date" required></label>
+            <p id="courseSchoolStatus" class="hint" role="status"></p>
+            <details class="course-import-help">
+              <summary>按节次填写时间</summary>
+              <label>每行一个节次，例如 1=08:00-08:45<textarea id="courseSchoolPeriods" rows="3" spellcheck="false"></textarea></label>
+              <button id="courseSchoolFill" class="text-btn" type="button">填入缺少的时间</button>
+            </details>
+            <label>课程表格（CSV）<textarea id="courseSchoolPreview" rows="8" spellcheck="false" required></textarea></label>
+            <div class="course-toolbar">
+              <button class="text-btn" data-course-close type="button">取消</button>
+              <button type="submit" class="primary-btn">确认导入</button>
+            </div>
+          </form>
+          <form id="courseTableForm" class="course-editor" hidden>
+            <h3 id="courseTableFormTitle">课表设置</h3>
+            <label>课表名称<input name="name" maxlength="40" required></label>
+            <div class="course-fields">
+              <label>第 1 周开学日期<input name="start" type="date" required></label>
+              <label>学期周数<input name="weeks" type="number" min="1" max="40" required></label>
+            </div>
+            <div class="course-toolbar">
+              <button id="courseTableDelete" class="text-btn danger-text" type="button">删除课表</button>
+              <button class="text-btn" data-course-close type="button">取消</button>
+              <button class="primary-btn" type="submit">保存课表</button>
+            </div>
+          </form>
+          <form id="courseForm" class="course-editor" hidden>
+            <h3 id="courseFormTitle"></h3>
+            <div id="courseSeriesFields">
+              <label>课程名称<input name="name" maxlength="60"></label>
+              <div class="course-fields">
+                <label>老师<input name="teacher" maxlength="40"></label>
+                <label>标记色<select name="color"><option value="mint">薄荷</option><option value="blue">蓝色</option><option value="amber">琥珀</option><option value="rose">玫瑰</option></select></label>
+                <label>起始周<input name="first" type="number" min="1" max="40"></label>
+                <label>结束周<input name="last" type="number" min="1" max="40"></label>
+                <label>周次<select name="parity"><option value="all">每周</option><option value="odd">单周</option><option value="even">双周</option></select></label>
+                <label>课前提醒<select name="lead"><option value="-1">关闭</option><option value="0">上课时</option><option value="5">提前 5 分钟</option><option value="10">提前 10 分钟</option><option value="15">提前 15 分钟</option><option value="30">提前 30 分钟</option></select></label>
+              </div>
+              <label>课程笔记<textarea name="note" rows="3" maxlength="600"></textarea></label>
+            </div>
+            <div class="course-fields">
+              <label>星期<select name="day"><option value="1">周一</option><option value="2">周二</option><option value="3">周三</option><option value="4">周四</option><option value="5">周五</option><option value="6">周六</option><option value="7">周日</option></select></label>
+              <label>教室<input name="room" maxlength="60"></label>
+              <label>开始<input name="start" type="time" required></label>
+              <label>结束<input name="end" type="time" required></label>
+            </div>
+            <p id="courseEditStatus" class="hint" role="status"></p>
+            <div class="course-toolbar">
+              <button id="courseDelete" class="text-btn danger-text" type="button">删除课程</button>
+              <button id="courseMove" class="text-btn" type="button">本周调课</button>
+              <button id="courseSkip" class="text-btn" type="button">本周停课</button>
+              <button id="courseResetMove" class="text-btn" type="button">恢复本周</button>
+              <button class="text-btn" data-course-close type="button">取消</button>
+              <button class="primary-btn" type="submit">保存课程</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
       <section class="tab-page" data-page="about">
         <div class="about-hero">
           <div class="about-mark">时</div>
@@ -374,7 +481,7 @@
         <div class="section">
           <div class="about-list">
             <div><span>使用方式</span><p>横屏或竖屏放置均可，应用会保持屏幕常亮。轻触屏幕显示设置按钮，长按空白处直接打开设置。</p></div>
-            <div><span>隐私</span><p>日程、外观与背景图片保存在本机。使用 AI 对话时，对话、附图和设备时间会发送给你配置的接口。天气请求包含所选城市的经纬度。</p></div>
+            <div><span>隐私</span><p>日程、外观与背景图片保存在本机。使用 AI 问答时，问答内容、附图和设备时间会发送给你配置的接口。天气请求包含所选城市的经纬度。</p></div>
             <div><span>数据来源</span><p>天气与城市搜索：Open-Meteo。农历：系统 ICU 日历，离线时使用内置算法。</p></div>
           </div>
         </div>
@@ -383,7 +490,7 @@
             <button class="text-btn" id="resetLookBtn" type="button">恢复默认外观</button>
             <button class="text-btn danger-text" id="exitBtn" type="button">退出应用</button>
           </div>
-          <div class="version">时静 v1.6.2</div>
+          <div class="version">时静 v1.7.7</div>
         </div>
       </section>
 
@@ -394,26 +501,26 @@
 
   <div class="modal ai-chat" id="aiChat" role="dialog" aria-modal="true" aria-labelledby="aiChatTitle" hidden>
     <div class="modal-head">
-      <h3 id="aiChatTitle">时静 AI</h3>
-      <button id="aiChatClose" class="icon-btn modal-close" type="button" aria-label="关闭对话">×</button>
+      <h3 id="aiChatTitle">时静 AI 问答</h3>
+      <button id="aiChatClose" class="icon-btn modal-close" type="button" aria-label="关闭 AI 问答">×</button>
     </div>
-    <div id="aiMessages" class="ai-messages" role="log" aria-live="polite">
-      <p class="ai-message">可以说「明早九点开会，通知我」，也可以拍下课表或会议安排。</p>
+    <div id="aiMessages" class="ai-messages" role="log" aria-live="polite" aria-label="问答记录">
+      <p class="hint">可以问学习方法、拍题看解法，也可以规划日程或添加待办。</p>
     </div>
     <div id="aiAttachment" class="ai-attachment" hidden>
-      <img id="aiPreview" alt="待发送的日程图片">
+      <img id="aiPreview" alt="待发送的图片">
       <button id="aiRemoveImage" type="button" class="text-btn">移除图片</button>
     </div>
-    <label class="ai-share"><input type="checkbox" id="aiShare"> 本次引用未完成日程</label>
+    <label class="ai-share"><input type="checkbox" id="aiShare"> 本次向 AI 分享未完成日程</label>
     <p id="aiChatStatus" class="hint" role="status"></p>
     <div class="ai-composer">
-      <textarea id="aiSentence" rows="2" maxlength="500" placeholder="发消息给时静 AI" aria-label="消息"></textarea>
-      <button id="aiParse" type="button" class="primary-btn">发送</button>
+      <textarea id="aiSentence" rows="2" maxlength="500" placeholder="输入问题或日程安排" aria-label="问题或日程安排"></textarea>
+      <button id="aiParse" type="button" class="primary-btn">提问</button>
     </div>
     <div class="row-actions ai-tools">
-      <button id="aiSpeak" type="button" class="text-btn ai-voice"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/></svg> <span id="aiSpeakLabel">语音</span></button>
-      <button id="aiPhoto" type="button" class="text-btn">拍照</button>
+      <button id="aiPhoto" type="button" class="text-btn">拍题 / 拍照</button>
       <button id="aiGallery" type="button" class="text-btn">选图</button>
+      <button id="aiStudyPlan" type="button" class="text-btn">学习计划</button>
       <button id="aiChatConfig" type="button" class="text-btn">API 设置</button>
     </div>
   </div>
@@ -467,7 +574,9 @@
 </div>
 
 <script src="lunar.js"></script>
+<script src="courses.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
+
 

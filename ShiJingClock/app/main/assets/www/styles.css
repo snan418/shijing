@@ -465,7 +465,9 @@ body.clock-flip .flip-clock {
   border: 1px solid rgba(255,255,255,.16);
   border-radius: .08em;
   box-shadow: 0 .055em .18em rgba(0,0,0,.25);
-  background: #141820;
+  background: linear-gradient(155deg, rgba(255,255,255,.08), rgba(255,255,255,.032));
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  backdrop-filter: blur(20px) saturate(1.2);
   overflow: hidden;
   perspective: 4em;
 }
@@ -475,7 +477,7 @@ body.clock-flip .flip-clock {
   position: absolute;
   inset: 50% 0 auto;
   height: max(1px, .012em);
-  background: rgba(8,10,14,.82);
+  background: rgba(8,10,14,.48);
   z-index: 4;
   pointer-events: none;
 }
@@ -490,12 +492,12 @@ body.clock-flip .flip-clock {
 }
 .flip-top, .flip-fall {
   top: 0;
-  background: linear-gradient(#2d3440, #252c37);
+  background: linear-gradient(rgba(255,255,255,.09), rgba(255,255,255,.035));
   border-radius: .07em .07em 0 0;
 }
 .flip-bottom, .flip-unfold, .flip-hold {
   bottom: 0;
-  background: linear-gradient(#202631, #181d26);
+  background: linear-gradient(rgba(10,13,20,.10), rgba(10,13,20,.22));
   border-radius: 0 0 .07em .07em;
 }
 .flip-digit {
@@ -518,6 +520,12 @@ body.clock-flip .flip-clock {
 @keyframes flip-hold {
   from { visibility: visible; }
   to { visibility: hidden; }
+}
+.flip-card.flipping .flip-top .flip-digit { animation: flip-base-digit .27s step-end; }
+.flip-card.flipping .flip-bottom .flip-digit { animation: flip-base-digit .57s step-end; }
+@keyframes flip-base-digit {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .flip-card.flipping .flip-fall {
   transform-origin: center bottom;
@@ -2218,8 +2226,7 @@ body.shiji-on.shiji-orbit .footer {
 #taskStatus:empty, #aiStatus:empty { display: none; }
 #taskModal { max-height: 95vh; overflow-y: auto; }
 
-.ai-voice, #todoAiBtn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
-#todoAiBtn { margin-inline-end: 3px; }
+#todoAiBtn { display: inline-flex; align-items: center; justify-content: center; margin-inline-end: 3px; }
 #aiChat[hidden] { display: none; }
 .ai-chat {
   width: min(550px, 94vw);
@@ -2242,8 +2249,10 @@ body.shiji-on.shiji-orbit .footer {
   gap: 8px;
   padding-block: 4px 8px;
 }
-.ai-message { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 8px 10px; border-radius: 10px; background: #252b39; font-size: 13px; }
-.ai-message.user { align-self: flex-end; background: #244840; }
+.ai-message { align-self: stretch; flex: 0 0 auto; padding: 9px 11px; border-radius: 10px; background: #252b39; }
+.ai-message.user { background: #244840; }
+.ai-message-label { display: block; font-size: 12px; margin-bottom: 4px; }
+.ai-message p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; font-size: 13px; }
 .ai-attachment { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .ai-attachment[hidden] { display: none; }
 .ai-attachment img { height: 52px; max-width: 115px; border-radius: 5px; object-fit: contain; }
@@ -2252,7 +2261,6 @@ body.shiji-on.shiji-orbit .footer {
 #aiChatStatus { margin: 6px 0; }
 #aiChatStatus:empty { display: none; }
 
-.ai-message { flex: 0 0 auto; max-width: 88%; }
 .ai-message.failed { background: #493039; }
 .ai-composer { display: flex; align-items: flex-end; gap: 8px; margin: 3px 0 6px; }
 .ai-composer textarea {
@@ -2267,3 +2275,92 @@ body.shiji-on.shiji-orbit .footer {
   border-radius: 9px;
 }
 
+
+/* Local timetable */
+.course-page [hidden] { display: none !important; }
+.course-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 9px 0;
+}
+.course-toolbar > select { flex: 1 1 115px; min-width: 0; }
+.course-weeks strong { flex: 1; min-width: 100px; text-align: center; font-size: 13px; }
+.course-scroll { overflow-x: auto; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; }
+.course-grid { display: grid; grid-template-columns: repeat(7,minmax(87px,1fr)); min-width: 609px; }
+.course-day { min-height: 118px; padding: 8px 5px; border-right: 1px solid rgba(255,255,255,.10); }
+.course-day:last-child { border-right: 0; }
+.course-day > strong, .course-day > small { display: block; text-align: center; }
+.course-day > strong { font-size: 12px; margin-bottom: 2px; }
+.course-day > small { opacity: .65; font-size: 10px; margin-bottom: 8px; }
+.course-day.course-current { background: rgba(118,205,172,.08); }
+.course-day.course-current > strong { color: #a9f0d0; }
+.course-card {
+  --course-color: #a0e4ca;
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  margin: 5px 0;
+  padding: 6px 5px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 11px;
+  color: #f5f8fc;
+  background: #252d39;
+  border: 0;
+  border-left: 2px solid var(--course-color);
+  border-radius: 7px;
+}
+.course-card b { font-size: 11px; }
+.course-card small { color: var(--course-color); font-size: 9px; }
+.course-blue { --course-color: #97c9ff; }
+.course-amber { --course-color: #f4cf8b; }
+.course-rose { --course-color: #f6abc7; }
+.course-cancelled { opacity: .68; }
+.course-cancelled b { text-decoration: line-through; }
+.course-editor { border-top: 1px solid rgba(255,255,255,.14); padding-top: 10px; margin-top: 12px; }
+.course-editor h3 { font-size: 14px; margin: 0 0 8px; }
+.course-editor label { display: grid; gap: 4px; min-width: 0; font-size: 12px; margin-bottom: 8px; }
+.course-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 9px; }
+.course-page input,.course-page select,.course-page textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 8px;
+  background: #222831;
+  color: #f3f4f7;
+  font: inherit;
+  color-scheme: dark;
+}
+.course-page textarea { resize: vertical; }
+#courseStatus:empty, #courseEditStatus:empty { display: none; }
+
+.course-day-list .course-card { padding: 8px 10px; font-size: 12px; }
+.course-day-list .course-card b { font-size: 13px; }
+.course-day-list .course-card small { font-size: 11px; }
+.tabs { overflow-x: auto; }
+.tab { flex-shrink: 0; white-space: nowrap; }
+
+.course-grid { grid-template-columns: 53px repeat(7,minmax(100px,auto)); min-width: 753px; }
+.course-grid .course-day { padding: 0 4px 5px; }
+.course-grid .course-day > strong { height: 37px; margin: 0; padding-top: 6px; }
+.course-grid .course-day > strong small { display: block; opacity: .72; font-weight: normal; }
+.course-lanes {
+  display: grid;
+  grid-template-rows: var(--course-rows);
+  column-gap: 3px;
+  align-items: stretch;
+  min-height: 78px;
+}
+.course-lanes > .course-card { margin: 1px 0 3px; align-content: start; overflow: auto; }
+.course-axis small { text-align: center; font-size: 10px; color: #abb7c9; }
+.course-opacity { display: grid; grid-template-columns: 1fr auto; gap: 4px; margin-top: 8px; font-size: 12px; }
+.course-opacity input { grid-column: 1 / -1; }
+
+.course-untimed { margin-top: 10px; font-size: 12px; }
+.course-untimed > .hint { margin: 4px 0; }
+#courseWeekPicker { flex: 0 1 auto; width: auto; min-width: 86px; }

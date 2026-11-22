@@ -238,9 +238,9 @@
       "addTaskBtn", "scheduleList", "scheduleSub", "scheduleEmpty", "clearDoneBtn",
       "resetLookBtn", "exitBtn", "modalBackdrop", "taskModal", "taskModalTitle",
       "taskClose", "taskTitle", "taskDate", "taskTime", "taskDelete", "taskCancel",
-      "taskReminder", "taskStatus", "aiSentence", "aiSpeak", "aiSpeakLabel", "aiParse", "aiStatus",
+      "taskReminder", "taskStatus", "aiSentence", "aiParse", "aiStatus",
       "todoAiBtn", "aiOpen", "aiChat", "aiChatClose", "aiChatStatus", "aiChatConfig",
-      "aiMessages", "aiPhoto", "aiGallery", "aiAttachment", "aiPreview", "aiRemoveImage", "aiShare",
+      "aiMessages", "aiPhoto", "aiGallery", "aiStudyPlan", "aiAttachment", "aiPreview", "aiRemoveImage", "aiShare",
       "aiConfigPanel", "aiConfigForm", "aiConfigState", "aiEndpoint", "aiModel", "aiKey", "aiConfigClear", "aiConfigSave",
       "taskSave", "confirmModal", "confirmTitle", "confirmText", "confirmCancel",
       "confirmOk", "toast"
@@ -255,6 +255,8 @@
     renderSwatches();
     bindEvents();
     bindScheduleAi();
+    window.ShiJingCourses.init(showConfirm);
+    document.getElementById("courseShortcut").addEventListener("click", function () { openPanel("courses"); });
     applyAll();
     if (settings.city.source === "geo" && settings.city.name === "当前位置") {
       resolveWeatherPlace(settings.city);
@@ -1689,11 +1691,47 @@
     return false;
   }
 
+  var AI_SETTINGS = {
+    use24h:["时间格式", {true:"24 小时制", false:"12 小时制"}],
+    showSeconds:["秒数"], showLunar:["农历"], showWeather:["天气"], showTodos:["日程"],
+    minimalMode:["极简模式"], autoBrightness:["亮度自适应"], keepAwake:["屏幕常亮"],
+    clockStyle:["数字钟样式", {classic:"经典", flip:"翻页", outline:"描边"}],
+    orientation:["屏幕方向", {landscape:"横屏", portrait:"竖屏", auto:"跟随系统"}],
+    shijiEnabled:["时迹"],
+    shijiVariant:["时迹样式", {rings:"同心双环", orbit:"环绕双盘"}],
+    brightness:["屏幕亮度",10,100], clockScale:["时钟大小",80,120]
+  };
+
+  function approvedAiSettings(raw) {
+    var changes = {};
+    Object.keys(AI_SETTINGS).forEach(function (key) {
+      if (!Object.prototype.hasOwnProperty.call(raw, key)) { return; }
+      var value = raw[key], rule = AI_SETTINGS[key];
+      var valid = rule.length === 1 ? typeof value === "boolean" : rule.length === 3 ?
+        Number.isInteger(value) && value >= rule[1] && value <= rule[2] :
+        typeof value === typeof DEFAULTS[key] && Object.prototype.hasOwnProperty.call(rule[1], value);
+      if (valid) { changes[key] = value; }
+    });
+    if (Object.prototype.hasOwnProperty.call(changes, "brightness") &&
+        !Object.prototype.hasOwnProperty.call(changes, "autoBrightness") && settings.autoBrightness) {
+      changes.autoBrightness = false;
+    }
+    return changes;
+  }
+
+  function describeAiSettings(changes) {
+    return Object.keys(changes).map(function (key) {
+      var rule = AI_SETTINGS[key], value = changes[key];
+      return rule[0] + " → " + (rule.length === 1 ? (value ? "开启" : "关闭") :
+        rule.length === 3 ? value + "%" : rule[1][value]);
+    }).join("、");
+  }
+
   function bindScheduleAi() {
     var native = window.Android;
     if (!native || !native.aiConfig) {
-      els.aiStatus.textContent = "AI 日程助手可在安卓应用中使用。";
-      [els.aiOpen, els.todoAiBtn, els.aiSpeak, els.aiParse, els.aiConfigSave, els.aiConfigClear].forEach(function (button) {
+      els.aiStatus.textContent = "时静 AI 可在安卓应用中使用。";
+      [els.aiOpen, els.todoAiBtn, els.aiParse, els.aiStudyPlan, els.aiConfigSave, els.aiConfigClear].forEach(function (button) {
         button.disabled = true;
       });
       return;
@@ -1761,11 +1799,17 @@
       els.aiMessages.scrollTop = els.aiMessages.scrollHeight;
     }
     function message(text, role) {
-      var line = document.createElement("p");
-      line.className = "ai-message " + role;
-      line.textContent = text;
-      els.aiMessages.appendChild(line);
-      return line;
+      var entry = document.createElement("div");
+      entry.className = "ai-message " + role;
+      var label = document.createElement("strong");
+      label.className = "ai-message-label";
+      label.textContent = role === "user" ? "问题" : "回答";
+      var content = document.createElement("p");
+      content.textContent = text;
+      entry.appendChild(label);
+      entry.appendChild(content);
+      els.aiMessages.appendChild(entry);
+      return entry;
     }
     function setImage(data) {
       image = data || "";
@@ -1785,35 +1829,6 @@
       els.aiConfigPanel.open = true;
       els.aiEndpoint.focus();
     });
-    var speechState = "";
-    function setSpeechState(state, status) {
-      speechState = state;
-      els.aiSpeakLabel.textContent = state === "listening" ? "完成录音" : "语音";
-      els.aiSpeak.disabled = state !== "" && state !== "listening";
-      if (status !== undefined) { els.aiChatStatus.textContent = status; }
-    }
-    els.aiSpeak.addEventListener("click", function () {
-      if (!speechState) {
-        els.aiSentence.blur();
-        setSpeechState("starting", "正在启动语音识别…");
-      }
-      try {
-        native.dictateSchedule();
-      } catch (error) {
-        setSpeechState("", "无法打开语音输入，请重试。");
-      }
-    });
-    window.onScheduleSpeechState = function (state) {
-      if (els.aiChat.hidden) { return; }
-      var labels = {starting: "正在启动语音识别…", permission: "请允许使用麦克风。",
-        listening: "正在听，说完即可转写。", processing: "正在转写…"};
-      setSpeechState(state, labels[state]);
-    };
-    window.cancelScheduleSpeech = function () {
-      if (!speechState) { return; }
-      setSpeechState("", "");
-      try { native.cancelScheduleSpeech(); } catch (error) { /* optional bridge */ }
-    };
     function chooseImage(camera) {
       if (readingImage || els.aiParse.disabled) { return; }
       readingImage = true;
@@ -1821,22 +1836,18 @@
     }
     els.aiPhoto.addEventListener("click", function () { chooseImage(true); });
     els.aiGallery.addEventListener("click", function () { chooseImage(false); });
+    els.aiStudyPlan.addEventListener("click", function () {
+      if (!els.aiSentence.value.trim()) {
+        els.aiSentence.value = "请根据我共享的日程，为未来 7 天安排学习计划。避开已知事项，预留复习和休息时间。";
+      }
+      els.aiChatStatus.textContent = "可补充科目、目标和每天可用时间。按日程规划时，请勾选分享日程后再提问。";
+      els.aiSentence.focus();
+    });
     els.aiRemoveImage.addEventListener("click", function () { setImage(""); });
     window.onScheduleImage = function (data, error) {
       readingImage = false;
       if (data) { setImage(data); }
-      els.aiChatStatus.textContent = error || (data ? "图片已附上，发送后开始识别。" : "");
-    };
-    window.onScheduleSpeech = function (text, error) {
-      setSpeechState("");
-      if (els.aiChat.hidden) { return; }
-      if (text) {
-        var current = els.aiSentence.value;
-        els.aiSentence.value = (current.trim() ? current.trim() + " " + text : text).slice(0, 500);
-        els.aiChatStatus.textContent = "语音已转写，可以修改后发送。";
-      } else {
-        els.aiChatStatus.textContent = error || "";
-      }
+      els.aiChatStatus.textContent = error || (data ? "图片已附上，提问后开始识别。" : "");
     };
     var request;
     els.aiParse.addEventListener("click", function () {
@@ -1854,12 +1865,18 @@
         pad2(Math.floor(Math.abs(now.getTimezoneOffset()) / 60)) + ":" +
         pad2(Math.abs(now.getTimezoneOffset()) % 60);
       var context = history.slice(-8);
+      var displaySettings = {};
+      Object.keys(AI_SETTINGS).forEach(function (key) { displaySettings[key] = settings[key]; });
+      context.push({role:"user", content:"当前时静显示设置：" + JSON.stringify(displaySettings)});
       if (els.aiShare.checked) {
-        var tasks = sortedTodos().filter(function (item) { return !item.done; }).slice(0, 12)
+        var pending = sortedTodos().filter(function (item) { return !item.done; });
+        var current = pending.filter(function (item) { return !item.due || item.due >= now.getTime(); });
+        var overdue = pending.filter(function (item) { return item.due && item.due < now.getTime(); });
+        var tasks = current.concat(overdue).slice(0, 12)
           .map(function (item) { return scheduleDueLabel(item.due, false, item.allDay) + " " + item.title; });
         context.push({role: "user", content: "本次共享的未完成日程资料：" + (tasks.join("\n") || "无")});
       }
-      var text = input || "请识别图片里的日程安排。";
+      var text = input || "请判断这张图片的内容。如果是题目，读题并分步骤讲解；如果是课表或日程，把图上能确认的安排整理成待核对的日程草稿。看不清的地方请告诉我。";
       var visibleText = (image ? "【附图】 " : "") + text;
       request = { input: input, image: image, visibleText: visibleText, bubble: message(visibleText, "user") };
       els.aiSentence.value = "";
@@ -1870,7 +1887,7 @@
       try {
         native.parseSchedule(id, text, localTime, JSON.stringify(context), image);
       } catch (failure) {
-        window.onScheduleAi(id, null, "消息发送失败，请重开应用后重试。");
+        window.onScheduleAi(id, null, "问题提交失败，请重开应用后重试。");
       }
     });
     els.aiSentence.addEventListener("keydown", function (event) {
@@ -1885,14 +1902,14 @@
       els.aiChatStatus.textContent = error || "";
       if (!result) {
         request.bubble.classList.add("failed");
-        request.bubble.textContent += "\n发送失败";
+        request.bubble.firstChild.textContent = "问题未提交";
         if (!els.aiSentence.value.trim()) { els.aiSentence.value = request.input; }
         request = null;
         return;
       }
       var userText = request.visibleText;
       var drafts = result.drafts || [];
-      var reply = result.reply || (drafts.length ? "请核对以下日程草稿。" : "没有识别到可安排的事项。");
+      var reply = result.reply || (drafts.length ? "请核对以下日程草稿。" : "AI 没有返回可显示的回答。");
       message(reply, "assistant");
       var summary = drafts.map(function (draft) {
         return [draft.title, draft.date, draft.time, draft.reminder].filter(Boolean).join(" ");
@@ -1912,6 +1929,26 @@
         });
         els.aiMessages.appendChild(button);
       });
+      var changes = approvedAiSettings(result.settings && typeof result.settings === "object" ? result.settings : {});
+      if (Object.keys(changes).length) {
+        var applySettings = document.createElement("button");
+        applySettings.type = "button";
+        applySettings.className = "text-btn";
+        applySettings.textContent = "核对设置调整";
+        applySettings.addEventListener("click", function () {
+          showConfirm("应用时静设置", describeAiSettings(changes), function () {
+            Object.assign(settings, changes);
+            applyAll();
+            if (window.Android && window.Android.keepAwake) { window.Android.keepAwake(settings.keepAwake); }
+            if (settings.showWeather) { fetchWeather(false); }
+            persistNow();
+            applySettings.textContent = "已应用设置";
+            applySettings.disabled = true;
+            toast("设置已应用");
+          });
+        });
+        els.aiMessages.appendChild(applySettings);
+      }
       if (image === request.image) { setImage(""); }
       els.aiShare.checked = false;
       request = null;
@@ -1920,7 +1957,6 @@
   }
 
   function closeScheduleChat() {
-    if (window.cancelScheduleSpeech) { window.cancelScheduleSpeech(); }
     els.aiChat.classList.remove("show");
     els.aiChat.hidden = true;
     els.modalBackdrop.classList.remove("show");
@@ -1939,7 +1975,7 @@
   function closeConfirm() {
     els.confirmModal.classList.remove("show");
     confirmAction = null;
-    if (!els.taskModal.classList.contains("show")) {
+    if (!els.taskModal.classList.contains("show") && els.aiChat.hidden) {
       document.body.classList.remove("modal-open");
       els.modalBackdrop.classList.remove("show");
     }
@@ -1988,6 +2024,8 @@
     els.panelBody.scrollTop = 0;
     if (name === "schedule") {
       renderSchedule();
+    } else if (name === "courses") {
+      window.ShiJingCourses.refresh();
     }
   }
 
@@ -2827,6 +2865,8 @@
     });
   }
 
+  window.openCoursePanel = function () { openPanel("courses"); };
+
   window.handleAndroidBack = function () {
     if (els.confirmModal.classList.contains("show")) {
       closeConfirm();
@@ -2841,6 +2881,7 @@
       return true;
     }
     if (panelOpen) {
+      if (activeTab === "courses" && window.ShiJingCourses.closeEditor()) { return true; }
       closePanel();
       return true;
     }
@@ -2849,6 +2890,7 @@
   };
 
   window.onAppResume = function () {
+    window.ShiJingCourses.resume();
     tick(true);
     applyBrightness();
     if (window.Android && window.Android.keepAwake) {

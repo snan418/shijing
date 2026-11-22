@@ -23,12 +23,9 @@ import android.media.ExifInterface;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Calendar;
-import android.speech.RecognizerIntent;
-import android.speech.RecognitionListener;
-import android.speech.SpeechRecognizer;
-import android.os.Handler;
-import android.os.Looper;
 import java.util.ArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -63,14 +60,12 @@ public class MainActivity extends Activity {
     private static final int REQ_LOCATION = 1002;
 
     private static final int REQ_NOTIFICATIONS = 1003;
-    private static final int REQ_SPEECH = 1004;
-    private static final int REQ_MICROPHONE = 1007;
-    private SpeechRecognizer speechRecognizer;
-    private boolean speechPermissionPending;
-    private boolean externalSpeech;
-    private boolean stoppingSpeech;
-    private final Handler speechHandler = new Handler(Looper.getMainLooper());
-    private final Runnable speechTimeout = () -> finishSpeech("", "语音识别超时，请重试");
+    private static final int REQ_COURSE_IMPORT = 1008;
+    private static final int REQ_COURSE_EXPORT = 1009;
+    private static final int REQ_SCHOOL_IMPORT = 1010;
+    private static final int REQ_COURSE_PDF = 1011;
+    private static final int MAX_COURSE_BACKUP = 2 * 1024 * 1024;
+    private byte[] pendingCourseBackup;
     private static final int REQ_SCHEDULE_IMAGE = 1005;
     private static final int REQ_SCHEDULE_CAMERA = 1006;
     private static final long EXIT_BACK_INTERVAL_MS = 2500;
@@ -78,6 +73,7 @@ public class MainActivity extends Activity {
     private Toast exitToast;
     private final ExecutorService geocoderExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService aiExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService pdfExecutor = Executors.newSingleThreadExecutor();
     private SensorManager sensors;
     private boolean resumed;
     private boolean autoBrightness;
@@ -180,6 +176,7 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 applyImmersiveMode();
+                showCourseFromIntent(getIntent());
             }
         });
 
@@ -249,6 +246,20 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        showCourseFromIntent(intent);
+    }
+
+    private void showCourseFromIntent(Intent intent) {
+        if (intent != null && intent.getBooleanExtra("open_courses", false)) {
+            intent.removeExtra("open_courses");
+            callWeb("openCoursePanel", "");
+        }
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         resumed = true;
@@ -266,7 +277,6 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        if (speechRecognizer != null) { finishSpeech("", "语音输入已取消"); }
         lastExitBack = -1;
         if (exitToast != null) { exitToast.cancel(); }
         resumed = false;
@@ -323,16 +333,7 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions,
                                            int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_MICROPHONE) {
-            if (!speechPermissionPending) { return; }
-            speechPermissionPending = false;
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                startScheduleSpeech();
-            } else {
-                finishSpeech("", "请在系统设置允许时静使用麦克风");
-            }
-            return;
-        }
+        if (requestCode == REQ_NOTIFICATIONS) { CourseReminders.restore(this); }
         if (requestCode == REQ_LOCATION) {
             boolean granted = false;
             for (int result : grantResults) {
@@ -352,6 +353,44 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_COURSE_PDF) {
+            Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
+            if (uri == null) {
+                callWeb("onCoursePdf", "null,null");
+            } else {
+                callWeb("onCoursePdfProgress", JSONObject.quote("正在识别 PDF 课表…"));
+                pdfExecutor.execute(() -> {
+                    try {
+                        org.json.JSONArray rows = CoursePdfImport.read(MainActivity.this, uri);
+                        callWeb("onCoursePdf", JSONObject.quote(rows.toString()) + ",null");
+                    } catch (ScheduleAi.UserError error) {
+                        callWeb("onCoursePdf", "null," + JSONObject.quote(error.getMessage()));
+                    } catch (SecurityException error) {
+                        callWeb("onCoursePdf", "null," + JSONObject.quote("无法打开加密 PDF 或读取所选文件，请检查文件权限"));
+                    } catch (Exception error) {
+                        callWeb("onCoursePdf", "null," + JSONObject.quote("PDF 读取或识别失败，请检查文件和网络"));
+                    }
+                });
+            }
+            return;
+        }
+        if (requestCode == REQ_SCHOOL_IMPORT) {
+            if (resultCode == RESULT_OK && data != null) {
+                String rows = data.getStringExtra("school_rows");
+                if (rows != null) { callWeb("onSchoolCourseRows", JSONObject.quote(rows)); }
+            }
+            return;
+        }
+        if (requestCode == REQ_COURSE_IMPORT || requestCode == REQ_COURSE_EXPORT) {
+            byte[] contents = pendingCourseBackup;
+            pendingCourseBackup = null;
+            Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
+            if (uri != null) {
+                boolean exporting = requestCode == REQ_COURSE_EXPORT;
+                new Thread(() -> handleCourseFile(uri, exporting, contents), "course-backup").start();
+            }
+            return;
+        }
         if (requestCode == REQ_SCHEDULE_IMAGE || requestCode == REQ_SCHEDULE_CAMERA) {
             boolean camera = requestCode == REQ_SCHEDULE_CAMERA;
             Uri uri = camera ? scheduleCameraUri() : data == null ? null : data.getData();
@@ -365,13 +404,6 @@ public class MainActivity extends Activity {
                 if (camera) { new File(getCacheDir(), "schedule-camera.jpg").delete(); }
                 callWeb("onScheduleImage", "null,null");
             }
-            return;
-        }
-        if (requestCode == REQ_SPEECH) {
-            ArrayList<String> results = resultCode == RESULT_OK && data != null
-                    ? data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) : null;
-            externalSpeech = false;
-            finishSpeech(results == null || results.isEmpty() ? "" : results.get(0), "");
             return;
         }
         if (requestCode != REQ_FILE) {
@@ -430,8 +462,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        releaseSpeech();
         aiExecutor.shutdownNow();
+        pdfExecutor.shutdownNow();
         geocoderExecutor.shutdownNow();
         if (webView != null) {
             webView.removeJavascriptInterface("Android");
@@ -598,102 +630,70 @@ public class MainActivity extends Activity {
         return "";
     }
 
-    private Intent speechIntent() {
-        return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
-                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                .putExtra(RecognizerIntent.EXTRA_PROMPT, "说一句日程或待办");
-    }
-
-    private void openExternalSpeech() {
+    private void handleCourseFile(Uri uri, boolean exporting, byte[] contents) {
         try {
-            startActivityForResult(speechIntent(), REQ_SPEECH);
-            externalSpeech = true;
-        } catch (RuntimeException error) {
-            finishSpeech("", "设备没有可用的语音识别服务，可以用键盘输入");
+            if (exporting) {
+                if (contents == null) { throw new java.io.IOException("No backup"); }
+                try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                    if (out == null) { throw new java.io.IOException("No output"); }
+                    out.write(contents);
+                }
+                callWeb("onCourseBackup", "null," + JSONObject.quote("课表备份已导出"));
+                return;
+            }
+            ByteArrayOutputStream data = new ByteArrayOutputStream();
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) { throw new java.io.IOException("No input"); }
+                byte[] buffer = new byte[8192];
+                int size;
+                while ((size = input.read(buffer)) != -1) {
+                    if (data.size() + size > MAX_COURSE_BACKUP) {
+                        callWeb("onCourseBackup", "null," + JSONObject.quote("备份超过 2 MB，无法导入"));
+                        return;
+                    }
+                    data.write(buffer, 0, size);
+                }
+            }
+            String json = new String(data.toByteArray(), StandardCharsets.UTF_8);
+            if (json.startsWith("\uFEFF")) { json = json.substring(1); }
+            callWeb("onCourseBackup", JSONObject.quote(json) + ",null");
+        } catch (Exception error) {
+            callWeb("onCourseBackup", "null," + JSONObject.quote(exporting ? "无法写入备份" : "无法读取备份"));
         }
     }
 
-    private void startScheduleSpeech() {
-        if (isFinishing() || isDestroyed()) { return; }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            openExternalSpeech();
-            return;
-        }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            speechPermissionPending = true;
-            speechState("permission");
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MICROPHONE);
-            return;
-        }
+    private void openCourseFile(Intent intent, int request) {
         try {
-            SpeechRecognizer recognizer = SpeechRecognizer.createSpeechRecognizer(this);
-            speechRecognizer = recognizer;
-            recognizer.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle params) {
-                    if (speechRecognizer == recognizer && !stoppingSpeech) { speechState("listening"); }
-                }
-                @Override public void onEndOfSpeech() {
-                    if (speechRecognizer == recognizer) {
-                        stoppingSpeech = true;
-                        speechState("processing");
-                    }
-                }
-                @Override public void onError(int error) {
-                    if (speechRecognizer != recognizer) { return; }
-                    switch (error) {
-                        case SpeechRecognizer.ERROR_NO_MATCH:
-                        case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
-                            finishSpeech("", "没有听清，请再试一次");
-                            break;
-                        case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
-                            finishSpeech("", "请在系统设置允许时静使用麦克风");
-                            break;
-                        case SpeechRecognizer.ERROR_NETWORK:
-                        case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
-                            finishSpeech("", "语音服务网络异常，请检查网络后重试");
-                            break;
-                        default:
-                            finishSpeech("", "语音服务暂时不可用，请重试或用键盘输入");
-                    }
-                }
-                @Override public void onResults(Bundle results) {
-                    if (speechRecognizer != recognizer) { return; }
-                    ArrayList<String> texts = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    String best = texts == null || texts.isEmpty() ? "" : texts.get(0);
-                    finishSpeech(best, best.isEmpty() ? "没有听清，请再试一次" : "");
-                }
-                @Override public void onBeginningOfSpeech() { }
-                @Override public void onRmsChanged(float rms) { }
-                @Override public void onBufferReceived(byte[] buffer) { }
-                @Override public void onPartialResults(Bundle results) { }
-                @Override public void onEvent(int type, Bundle params) { }
-            });
-            speechState("starting");
-            speechHandler.postDelayed(speechTimeout, 30000);
-            recognizer.startListening(speechIntent());
+            startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE), request);
         } catch (RuntimeException error) {
-            releaseSpeech();
-            openExternalSpeech();
+            pendingCourseBackup = null;
+            callWeb("onCourseBackup", "null," + JSONObject.quote("设备没有可用的文件管理器"));
         }
     }
 
-    private void speechState(String state) {
-        callWeb("onScheduleSpeechState", JSONObject.quote(state));
-    }
-
-    private void finishSpeech(String text, String error) {
-        releaseSpeech();
-        callWeb("onScheduleSpeech", JSONObject.quote(text) + "," + JSONObject.quote(error));
-    }
-
-    private void releaseSpeech() {
-        speechHandler.removeCallbacks(speechTimeout);
-        SpeechRecognizer recognizer = speechRecognizer;
-        speechRecognizer = null;
-        stoppingSpeech = false;
-        if (recognizer != null) { recognizer.destroy(); }
+    private void openCourseNotificationSettings() {
+        CourseReminders.createChannel(this);
+        try {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    && (!getPreferences(MODE_PRIVATE).getBoolean("asked_notifications", false)
+                    || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) {
+                getPreferences(MODE_PRIVATE).edit().putBoolean("asked_notifications", true).apply();
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+            } else if (!CourseReminders.canNotify(this) && Build.VERSION.SDK_INT >= 26) {
+                startActivity(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, CourseReminders.CHANNEL));
+            } else if (Build.VERSION.SDK_INT >= 31 &&
+                    !getSystemService(android.app.AlarmManager.class).canScheduleExactAlarms()) {
+                startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:" + getPackageName())));
+            } else {
+                callWeb("onCourseBackup", "null," + JSONObject.quote("课前提醒权限已就绪"));
+            }
+        } catch (RuntimeException error) {
+            callWeb("onCourseBackup", "null," + JSONObject.quote("请在系统设置中检查时静的通知权限"));
+        }
     }
 
     private class AndroidBridge {
@@ -713,6 +713,76 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void resolveWeatherPlace(int requestId, double latitude, double longitude) {
             resolvePlace(requestId, latitude, longitude);
+        }
+
+        @JavascriptInterface
+        public void openSchoolImport() {
+            runOnUiThread(() -> startActivityForResult(
+                    new Intent(MainActivity.this, SchoolImportActivity.class), REQ_SCHOOL_IMPORT));
+        }
+
+        @JavascriptInterface
+        public int courseWidgetTransparency() {
+            return CourseWidget.transparency(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void setCourseWidgetTransparency(int value) {
+            runOnUiThread(() -> CourseWidget.setTransparency(MainActivity.this, value));
+        }
+
+        @JavascriptInterface
+        public void updateCourseWidget(String data) {
+            CourseWidget.updateData(MainActivity.this, data);
+        }
+
+        @JavascriptInterface
+        public String setCourseReminders(String queue) {
+            return CourseReminders.replace(MainActivity.this, queue);
+        }
+
+        @JavascriptInterface
+        public void requestCourseReminderAccess() {
+            runOnUiThread(MainActivity.this::openCourseNotificationSettings);
+        }
+
+        @JavascriptInterface
+        public void pickCoursePdf() {
+            runOnUiThread(() -> {
+                if (!ScheduleAi.configured(MainActivity.this)) {
+                    callWeb("onCoursePdf", "null," + JSONObject.quote("请先在日程 → AI API 设置配置支持图片的视觉模型"));
+                    return;
+                }
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf"), REQ_COURSE_PDF);
+                } catch (RuntimeException error) {
+                    callWeb("onCoursePdf", "null," + JSONObject.quote("设备没有可用的 PDF 文件选择器"));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void pickCourseBackup() {
+            runOnUiThread(() -> openCourseFile(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,
+                            new String[]{"application/json", "text/csv", "text/plain", "application/octet-stream"}),
+                    REQ_COURSE_IMPORT));
+        }
+
+        @JavascriptInterface
+        public void exportCourseBackup(String data) {
+            if (data.length() > MAX_COURSE_BACKUP) { return; }
+            byte[] contents = data.getBytes(StandardCharsets.UTF_8);
+            if (contents.length > MAX_COURSE_BACKUP) {
+                callWeb("onCourseBackup", "null," + JSONObject.quote("课表备份超过 2 MB"));
+                return;
+            }
+            runOnUiThread(() -> {
+                pendingCourseBackup = contents;
+                openCourseFile(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
+                        .putExtra(Intent.EXTRA_TITLE, "ShiJing-Timetable.json"), REQ_COURSE_EXPORT);
+            });
         }
 
         @JavascriptInterface
@@ -736,33 +806,6 @@ public class MainActivity extends Activity {
                 } catch (Exception error) {
                     callWeb("onScheduleAi", id + ",null," + JSONObject.quote("无法连接 AI 接口，请检查网络或稍后重试"));
                 }
-            });
-        }
-
-        @JavascriptInterface
-        public void dictateSchedule() {
-            runOnUiThread(() -> {
-                if (speechRecognizer != null) {
-                    if (!stoppingSpeech) {
-                        stoppingSpeech = true;
-                        try {
-                            speechRecognizer.stopListening();
-                            speechState("processing");
-                        } catch (RuntimeException error) {
-                            finishSpeech("", "暂时无法完成语音识别，请重试");
-                        }
-                    }
-                } else if (!externalSpeech && !speechPermissionPending) {
-                    startScheduleSpeech();
-                }
-            });
-        }
-
-        @JavascriptInterface
-        public void cancelScheduleSpeech() {
-            runOnUiThread(() -> {
-                speechPermissionPending = false;
-                if (speechRecognizer != null) { finishSpeech("", ""); }
             });
         }
 
@@ -920,7 +963,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String getVersion() {
-            return "1.6.2";
+            return "1.7.7";
         }
     }
 }

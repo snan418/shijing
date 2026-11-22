@@ -1,0 +1,23 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/course_widget_root"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    >
+    <ImageView android:id="@+id/course_widget_backdrop"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:src="@drawable/course_widget_background" android:scaleType="fitXY"
+        android:importantForAccessibility="no" />
+    <LinearLayout android:orientation="vertical" android:padding="14dp"
+        android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:id="@+id/course_widget_title"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="时静课表" android:textColor="#B4F1D6" android:textSize="12sp" android:textStyle="bold"/>
+    <TextView android:id="@+id/course_widget_course"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="5dp" android:maxLines="1" android:ellipsize="end"
+        android:text="暂无课程" android:textColor="#FFFFFF" android:textSize="18sp"/>
+    <TextView android:id="@+id/course_widget_detail"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:maxLines="2" android:ellipsize="end"
+        android:textColor="#CDD5E0" android:textSize="12sp"/>
+    </LinearLayout>
+</FrameLayout>

@@ -126,6 +126,7 @@ public class ReminderReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())
                 || AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(intent.getAction())) {
+            CourseReminders.restore(context);
             for (String id : store(context).getAll().keySet()) {
                 try {
                     JSONObject entry = new JSONObject(store(context).getString(id, ""));
