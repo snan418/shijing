@@ -188,6 +188,106 @@ body.panel-open .clock-stage {
   min-width: 0;
 }
 
+.topbar.pc-monitoring {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  column-gap: clamp(8px, 2vw, 26px);
+}
+
+.pc-monitoring .weather-block {
+  justify-self: end;
+}
+
+.pc-monitoring .lunar-row {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+.pc-summary {
+  align-self: start;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 8px;
+  background: rgba(7, 12, 22, 0.25);
+  color: rgba(255, 255, 255, 0.75);
+  transform: translate(var(--shift-x), var(--shift-y));
+  transition: transform 1.2s ease;
+  font-size: clamp(10px, 1.5vh, 13px);
+  line-height: 1.35;
+  text-align: center;
+}
+
+.pc-summary-metrics {
+  display: flex;
+  align-items: baseline;
+  gap: clamp(6px, 1.8vw, 19px);
+  white-space: nowrap;
+}
+
+.pc-summary-metrics b {
+  color: rgba(255, 255, 255, 0.95);
+  font-variant-numeric: tabular-nums;
+  font-weight: 520;
+}
+
+.pc-summary[hidden],
+.pc-summary [hidden],
+.pc-page [hidden] {
+  display: none !important;
+}
+
+@media (max-width: 560px) {
+  .pc-summary {
+    padding: 4px 7px;
+    font-size: 10px;
+  }
+
+  .pc-summary-metrics {
+    display: grid;
+    gap: 1px;
+    text-align: left;
+  }
+
+  .pc-summary-metrics > span {
+    display: grid;
+    grid-template-columns: auto 4ch;
+    gap: 5px;
+  }
+
+  .pc-summary-metrics b {
+    text-align: right;
+  }
+
+  .pc-monitoring .weekday-row {
+    flex-wrap: wrap;
+    gap: 3px 5px;
+  }
+
+  .pc-monitoring .lunar-row {
+    white-space: normal;
+  }
+
+  .pc-monitoring .weather-block {
+    grid-template-columns: auto minmax(0, auto);
+    column-gap: 4px;
+  }
+
+  .pc-monitoring .weather-icon {
+    width: min(8vw, 34px);
+    height: min(8vw, 34px);
+  }
+
+  .pc-monitoring .weather-place {
+    max-width: min(19vw, 108px);
+  }
+}
+
+@media (max-width: 355px) {
+  .pc-monitoring .weather-icon {
+    display: none;
+  }
+}
+
 .date-block {
   min-width: 0;
   transform: translate(var(--shift-x), var(--shift-y));
@@ -934,7 +1034,8 @@ body.panel-open .panel {
 
 .tabs {
   display: flex;
-  gap: clamp(15px, 2.2vw, 26px);
+  flex-wrap: wrap;
+  column-gap: clamp(9px, 2vw, 26px);
   padding: 0 clamp(16px, 2.1vw, 26px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   flex: none;
@@ -947,6 +1048,7 @@ body.panel-open .panel {
   font-size: clamp(10px, 1.45vh, 12px);
   font-weight: 400;
   letter-spacing: 0.14em;
+  white-space: nowrap;
   transition: color 0.2s ease;
 }
 
@@ -2278,6 +2380,142 @@ body.shiji-on.shiji-orbit .footer {
 
 /* Local timetable */
 .course-page [hidden] { display: none !important; }
+
+.pc-connection {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 0 4px;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 12px;
+}
+
+.pc-connection::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.pc-connection[data-state="connected"]::before { background: #8fe4ad; }
+.pc-connection[data-state="waiting"]::before,
+.pc-connection[data-state="disconnected"]::before { background: #ffd396; }
+.pc-connection-help { margin: 4px 0 0; }
+
+.pc-link-form,
+.pc-wifi-fields {
+  display: grid;
+  gap: 6px;
+}
+
+.pc-link-form label {
+  display: block;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pc-link-form input,
+.pc-link-form select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  background: #222831;
+  color: #f3f4f7;
+  font: inherit;
+  color-scheme: dark;
+}
+
+.pc-link-form p { margin: 0; }
+.pc-link-form .row-actions { flex-wrap: wrap; margin-top: 4px; }
+.pc-link-feedback[data-error="true"] { color: #ffd396; }
+
+#pcDetails {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 162px), 1fr));
+  gap: 8px;
+}
+
+.pc-metric-card {
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.pc-metric-card h3 {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pc-metric-card dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 9px;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.pc-metric-card dt { color: rgba(255, 255, 255, 0.61); }
+.pc-metric-card dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-setup {
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  padding-top: 11px;
+}
+
+.pc-setup summary {
+  color: rgba(255, 255, 255, 0.88);
+  cursor: pointer;
+}
+
+.pc-setup h3 {
+  margin: 12px 0 4px;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pc-setup ol {
+  margin: 9px 0;
+  padding-inline-start: 20px;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.pc-setup li + li { margin-top: 5px; }
+.pc-setup code { overflow-wrap: anywhere; }
+.pc-pairing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 12px 0;
+  font-size: 12px;
+}
+
+.pc-pairing > span { grid-column: 1 / -1; }
+.pc-pairing code {
+  padding: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--time-color);
+  user-select: all;
+  -webkit-user-select: all;
+}
 .course-toolbar {
   display: flex;
   align-items: center;

@@ -1,16 +1,24 @@
 # 时静 · ShiJingClock
 
-时静是一款 Android 桌面时钟，把常亮时钟、天气、日程和课程表放在一起。可以把旧手机或平板用作桌面时钟，也可以在日常使用的手机上添加课表小组件。
+时静提供 Android 和 Windows 版本，将常亮时钟、天气、日程、AI 问答、课表和电脑性能检测放在同一界面。Windows 版共用 Android 界面，内置本机性能采集和手机连接共享。
 
-[下载 v1.7.7 安装包](https://github.com/snan418/-/releases/download/v1.7.7/ShiJingClock-v1.7.7.apk) · [查看发布说明](https://github.com/snan418/-/releases/tag/v1.7.7) · [下载源码包](https://github.com/snan418/-/releases/download/v1.7.7/ShiJingClock-v1.7.7-Source.zip)
+[GitHub 仓库](https://github.com/snan418/shijing) · [GitHub Releases](https://github.com/snan418/shijing/releases)
+
+## 界面预览
+
+截图使用演示性能数据。
+
+![时静 Windows 时钟与性能摘要](ShiJingClock/docs/screenshots/windows-clock.png)
+
+![时静 Windows 性能检测与连接入口](ShiJingClock/docs/screenshots/windows-performance.png)
 
 ## 安装与升级
 
-1. 使用 Android 7.0（API 24）或以上版本的手机或平板。
-2. 在 GitHub Release 的 **Assets** 中下载 `ShiJingClock-v1.7.7.apk` 并打开。如系统提示，允许当前浏览器或文件管理器安装该 APK。
-3. 已安装使用同一发布证书签名的旧版本时，可直接覆盖安装，保留本机数据。升级前也可以在课表页导出一份课表备份。
+**Android**　使用 Android 7.0（API 24）或以上设备，打开 `ShiJingClock-v1.8.3.apk`。如系统提示，允许当前浏览器或文件管理器安装该 APK。已安装使用同一发布证书签名的旧版本时，可直接覆盖安装并保留本机数据。
 
-应用包名为 `com.dsh.deskclock`，此版本的版本号为 `1.7.7`，构建版本号为 `28`。
+**Windows**　完整解压 Windows x64 版 ZIP，再运行 `ShiJingClock.exe`。支持 Windows 10／11 x64，需要 .NET Framework 4.8 和 Microsoft Edge WebView2 Runtime。程序依赖同目录的 DLL 和 `www` 文件夹。[获取 WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
+
+Windows 与 Android 同步更新到 `1.8.3`。Android 应用包名为 `com.dsh.deskclock`，构建版本号为 `31`。
 
 ## 时钟、天气与外观
 
@@ -18,13 +26,39 @@
 | --- | --- |
 | 数字时钟 | 在外观设置选择经典、翻页或描边。翻页数字使用半透明卡片。支持 12／24 小时制，可单独控制秒数和农历显示。 |
 | 时迹 | 可选同心双环和环绕双盘样式，以刻度呈现分与秒。 |
-| 显示设置 | 支持横屏、竖屏和跟随系统旋转，可调时钟大小、屏幕亮度及背景遮罩，支持自选背景和屏幕常亮。亮度自适应使用设备的环境光传感器。 |
+| 显示设置 | 可调时钟大小、亮度和背景遮罩，支持自选背景和屏幕常亮。Windows 版以窗口比例对应横屏、竖屏和自动布局，按 F11 全屏，支持窗口置顶。亮度自适应需要设备具备环境光传感器。 |
 | 天气 | 显示当前温度、位置和当天高低温。支持选择天气城市或使用定位。天气来自 Open-Meteo，断网时可显示已有缓存。 |
+
+## 电脑性能检测与连接
+
+在时静 Windows 版打开「设置 → 性能检测」。Windows 版直接采集本机指标，无需另外安装或启动 PhoneBox Agent。开启性能检测后，时钟页在日期和天气之间显示 CPU、GPU 和内存占用，设置页可查看显卡、磁盘、网络和运行时间等详情。传感器和显卡细项取决于硬件及驱动。
+
+要把电脑数据发送给手机，在性能检测页打开「手机连接共享」，可分别启停 USB 和 Wi-Fi。
+
+### USB 有线连接
+
+1. 用 USB 数据线连接手机，在手机上授权 USB 调试。
+2. 在手机时静打开「设置 → 性能检测」，开启功能，选择 USB 或自动模式并复制 USB 配对码。
+3. 在 Windows 时静的连接设置中粘贴配对码；时静会自动查找 ADB。电脑没有 ADB 时，点「下载 ADB」从 Google 下载并校验，或选择已解压的官方 `adb.exe`。开启 USB 共享后，手机即可读取性能数据。 [Android Platform-Tools](https://developer.android.com/tools/releases/platform-tools)
+
+源码包保留了兼容 PhoneBox Agent 的独立 USB 桥接脚本，供仍使用外置代理的电脑运行。该脚本需要 Python 3.9 或以上版本。
+
+```powershell
+python pc-monitor/phonebox_bridge.py
+```
+
+### Wi-Fi 无线连接
+
+1. 让手机与电脑连接同一个局域网。在时静 Windows 版选择电脑的局域网 IPv4 地址并开启 Wi-Fi 共享。Windows 防火墙出现提示时，允许应用在专用网络通信。
+2. 复制 Windows 版显示的完整 Wi-Fi 配对信息，粘贴到手机「设置 → 性能检测」。选择 Wi-Fi 或自动模式，保存并连接。
+3. 自动模式优先使用 USB，未连上时尝试已配对的 Wi-Fi。只用 Wi-Fi 时，手机无需开启 USB 调试。电脑地址变更时，在 Windows 版切换至新地址后重新复制配对信息。
+
+USB 和 Wi-Fi 共享只提供配对后的性能数据。Wi-Fi 连接用 HTTPS 验证从电脑端复制的证书指纹。[PhoneBox 性能监控与连接的参考源码](https://github.com/ersinkoc/phonebox/tree/ec32140248c5338f8947e9242aa608806ceb761e)
 
 ## 日程与提醒
 
 - 在「日程」手动创建待办，设置日期、时间和提醒方式。时钟主页可显示待办，点圆圈标记完成。
-- 提醒方式包括系统通知、指定日期响铃和调用系统时钟设置闹钟。通知和指定时间提醒需要相应的 Android 权限。使用系统时钟时，请在时钟应用里核对闹钟。
+- Android 支持系统通知、指定日期响铃和调用系统时钟。Windows 使用系统托盘通知和时静闹钟。点击 Windows 窗口的关闭按钮时，时静会留在托盘继续提醒。托盘菜单的「退出时静」会结束程序。
 - 用「AI 问答」生成待确认的日程草稿。例如输入「明天下午三点交实验报告，发通知提醒我」，再核对日期、时间和提醒方式后保存。
 
 ## AI 问答
@@ -52,26 +86,31 @@ CSV 首行使用以下列名。星期用 `1` 到 `7` 表示周一至周日，时
 大学英语,1,08:10,09:50,教学楼 201,王老师,1,16,每周
 ```
 
-### 安卓桌面小组件
+### 桌面课表
 
 长按手机桌面空白处，进入系统的小组件列表，选择「时静课表」。放置时可设置背景透明度。小组件显示当前课表的下一节或正在进行的课程，点按可打开课表。应用内课表页的「桌面小组件设置」可调整默认背景透明度。
+
+在 Windows 的「课表 → 桌面课表浮窗」打开桌面课表，在同一栏可调背景透明度。浮窗可拖动，点按打开课表，右键即可关闭。
 
 ## 数据与隐私
 
 - 日程、课表、外观和自选背景保存在本机，日程与课表无需时静账号。
-- 使用 AI 时，当前问答内容、附图及设备时间会发给所配置的接口。勾选分享日程时，本轮请求也会包含未完成日程。API Key 使用 Android Keystore 保护。
+- 使用 AI 时，当前问答内容、附图及设备时间会发给所配置的接口。勾选分享日程时，本轮请求也会包含未完成日程。API Key 分别由 Android Keystore 和 Windows DPAPI 保护。
 - 教务登录在学校网页内完成。天气请求包含所选位置的经纬度，自动定位功能使用 Android 的定位权限。
+- 手机的性能检测开关和电脑侧连接共享均默认关闭。开启后，电脑性能指标通过 USB 或已配对的本地 Wi-Fi 传输。
 - 发布附件和源码不包含签名密钥、API Key 或个人课表。
 
 ## 本地开发
 
-GitHub 仓库中的 `ShiJingClock/` 与源码压缩包解压后的项目目录一致。工程由 Android 原生代码和本地 WebView 界面组成。
+源码压缩包中的 `ShiJingClock/` 包含共享 Web 界面以及 Android、Windows 两套原生接口。
 
 | 路径 | 内容 |
 | --- | --- |
 | `app/main/java/com/dsh/deskclock/` | Android Activity、教务网站导入、AI 接口、提醒和桌面小组件 |
 | `app/main/assets/www/` | 本地页面、时钟样式、课表视图及网页课表解析 |
 | `app/main/res/` 和 `app/main/AndroidManifest.xml` | 原生资源、权限与组件声明 |
+| `pc-monitor/phonebox_bridge.py` | 从 PhoneBox 桌面代理读取指标的 USB 连接脚本 |
+| `windows/` | Windows 桌面时钟界面、USB 和 Wi-Fi 性能共享，以及构建脚本 |
 | `build.py` | 编译资源和 Java、生成 DEX、打包与签名 |
 
 准备 **Python 3.9+**、**JDK 21**、**Android SDK Platform 34** 和 **Build Tools 34.0.0**。安装依赖后可离线构建。在项目目录执行以下命令。
@@ -87,3 +126,13 @@ python build.py --sdk "C:\Android\Sdk" --java-home "C:\Java\jdk-21" --keystore "
 ```
 
 构建脚本可交互读取密钥库密码，也可通过进程环境变量 `SHIJING_STORE_PASSWORD` 提供密码。私钥密码与密钥库密码不同时，设置 `SHIJING_KEY_PASSWORD`。自签名包如使用不同证书，无法覆盖已安装的官方发布包。
+
+### 构建 Windows 版
+
+在装有 .NET Framework 4.8 的 Windows 上，从源码项目目录运行下列命令。脚本使用系统自带的 C# 编译器，下载并校验固定版本的 WebView2 SDK 和 PDF.js。已有离线资源包时，可以用 `-SdkPath` 指定 SDK 解压目录、`-PdfArchive` 指定 PDF.js 压缩包。
+
+```powershell
+.\windows\build.ps1 -Output .\build\windows\ShiJingClock.exe
+```
+
+Windows ZIP 随附 WebView2 SDK 与 PDF.js 的许可文件。PDF.js 用于在本机渲染课表页面。[WebView2](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution) · [Mozilla PDF.js](https://github.com/mozilla/pdf.js)

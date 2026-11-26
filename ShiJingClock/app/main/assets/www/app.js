@@ -69,6 +69,7 @@
     burnIn: true,
     brightness: 100,
     autoBrightness: false,
+    pcMonitoring: false,
     city: {
       name: "北京",
       lat: 39.9042,
@@ -147,6 +148,7 @@
     merged.clockScale = clamp(Number(merged.clockScale) || 100, 80, 120);
     merged.brightness = clamp(Number(merged.brightness) || 100, 10, 100);
     merged.autoBrightness = !!merged.autoBrightness;
+    merged.pcMonitoring = merged.pcMonitoring === true;
     merged.use24h = !!merged.use24h;
     merged.showSeconds = !!merged.showSeconds;
     merged.showLunar = !!merged.showLunar;
@@ -256,6 +258,7 @@
     bindEvents();
     bindScheduleAi();
     window.ShiJingCourses.init(showConfirm);
+    window.ShiJingPerformance.init(function () { openPanel("performance"); }, toast);
     document.getElementById("courseShortcut").addEventListener("click", function () { openPanel("courses"); });
     applyAll();
     if (settings.city.source === "geo" && settings.city.name === "当前位置") {
@@ -297,6 +300,7 @@
     els.todoPanel.classList.toggle("off", !settings.showTodos);
     els.clockStage.classList.toggle("no-todos", !settings.showTodos);
     syncSwitches();
+    window.ShiJingPerformance.setEnabled(settings.pcMonitoring);
     syncFormat();
     applyClockStyle();
     applyTimeFont();
@@ -1454,7 +1458,8 @@
       var due = document.createElement("div");
       due.className = "schedule-due" + (!item.done && item.due && item.due < Date.now() ? " overdue" : "");
       due.textContent = scheduleDueLabel(item.due, item.done, item.allDay) +
-        (item.reminder === "system_alarm" ? " · 系统时钟" : item.reminder === "alarm" ? " · 指定日期响铃" : item.reminder === "notification" ? " · 通知" : "");
+        (item.reminder === "system_alarm" ? (usesExternalClock(item.reminder) ? " · 系统时钟" : " · 时静闹钟") :
+          item.reminder === "alarm" ? " · 指定日期响铃" : item.reminder === "notification" ? " · 通知" : "");
       main.appendChild(title);
       main.appendChild(due);
 
@@ -1492,7 +1497,7 @@
     }
     if (!todo.done) {
       cancelTaskReminder(id);
-    } else if (todo.reminder && todo.reminder !== "none" && todo.reminder !== "system_alarm" && todo.due > Date.now()) {
+    } else if (todo.reminder && todo.reminder !== "none" && !usesExternalClock(todo.reminder) && todo.due > Date.now()) {
       if (!updateTaskReminder(todo, toast)) { return; }
     }
     todo.done = !todo.done;
@@ -1617,7 +1622,7 @@
     };
     var changed = !previous || previous.due !== due || previous.title !== title
       || normalizeReminder(previous.reminder) !== reminder;
-    var openClock = reminder === "system_alarm" && !task.done;
+    var openClock = usesExternalClock(reminder) && !task.done;
     if ((changed || openClock) && !task.done) {
       if (reminder !== "none" && (!date || !time || due <= Date.now())) {
         setStatus("请选择未来的日期和时间，或关闭提醒。");
@@ -1652,9 +1657,16 @@
   }
 
   function syncClockHint() {
-    if (els.taskReminder.value === "system_alarm") {
+    var mode = els.taskReminder.value;
+    if (usesExternalClock(mode)) {
       els.taskStatus.textContent = "保存后打开系统时钟。请在时钟里确认、修改或取消闹钟。";
+    } else if (window.ShiJingWindows === true && (mode === "alarm" || mode === "system_alarm")) {
+      els.taskStatus.textContent = "到时由时静响铃，请保持时静在系统托盘运行。";
     }
+  }
+
+  function usesExternalClock(mode) {
+    return mode === "system_alarm" && window.ShiJingWindows !== true;
   }
 
   function normalizeReminder(mode) {
@@ -2002,6 +2014,7 @@
 
   function closePanel() {
     panelOpen = false;
+    window.ShiJingPerformance.setSettingsOpen(false);
     document.body.classList.remove("panel-open");
     els.panel.setAttribute("aria-hidden", "true");
     try {
@@ -2015,6 +2028,7 @@
 
   function setTab(name) {
     activeTab = name;
+    window.ShiJingPerformance.setSettingsOpen(panelOpen && name === "performance");
     document.querySelectorAll(".tab").forEach(function (tab) {
       tab.classList.toggle("active", tab.getAttribute("data-tab") === name);
     });
@@ -2513,6 +2527,9 @@
           renderTodos();
         } else if (key === "autoBrightness") {
           applyBrightness();
+        } else if (key === "pcMonitoring") {
+          window.ShiJingPerformance.setEnabled(settings.pcMonitoring);
+          persistNow();
         } else if (key === "keepAwake") {
           if (window.Android && window.Android.keepAwake) {
             try { window.Android.keepAwake(settings.keepAwake); } catch (e) { /* noop */ }

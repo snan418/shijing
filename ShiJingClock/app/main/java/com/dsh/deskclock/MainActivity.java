@@ -16,6 +16,8 @@ import java.util.Locale;
 import android.provider.AlarmClock;
 import android.provider.MediaStore;
 import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
@@ -37,6 +39,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PersistableBundle;
 import android.util.Log;
 import android.view.View;
 import android.view.Window;
@@ -100,6 +103,7 @@ public class MainActivity extends Activity {
     };
 
     private WebView webView;
+    private PcMonitor pcMonitor;
     private ValueCallback<Uri[]> filePathCallback;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
@@ -127,6 +131,7 @@ public class MainActivity extends Activity {
         }
 
         sensors = getSystemService(SensorManager.class);
+        pcMonitor = new PcMonitor(this, result -> callWeb("onPcPerformance", result));
         webView = new WebView(this);
         webView.setBackgroundColor(Color.BLACK);
         webView.setKeepScreenOn(true);
@@ -263,6 +268,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        pcMonitor.setForeground(true);
         refreshBrightness();
         applyImmersiveMode();
         webView.postDelayed(new Runnable() {
@@ -280,6 +286,7 @@ public class MainActivity extends Activity {
         lastExitBack = -1;
         if (exitToast != null) { exitToast.cancel(); }
         resumed = false;
+        pcMonitor.setForeground(false);
         sensors.unregisterListener(lightListener);
         webView.evaluateJavascript("window.onAppPause && window.onAppPause();", null);
         super.onPause();
@@ -462,6 +469,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        pcMonitor.close();
         aiExecutor.shutdownNow();
         pdfExecutor.shutdownNow();
         geocoderExecutor.shutdownNow();
@@ -697,6 +705,41 @@ public class MainActivity extends Activity {
     }
 
     private class AndroidBridge {
+
+        @JavascriptInterface
+        public void setPcMonitoring(boolean enabled) {
+            runOnUiThread(() -> pcMonitor.setEnabled(enabled));
+        }
+
+        @JavascriptInterface
+        public String pcMonitorPairingCode() {
+            return pcMonitor.pairingCode();
+        }
+
+        @JavascriptInterface
+        public String pcMonitorConnectionSettings() {
+            return pcMonitor.connectionSettings();
+        }
+
+        @JavascriptInterface
+        public String savePcMonitorConnection(String mode, String pairingText, boolean clearWifi) {
+            return pcMonitor.saveConnection(mode, pairingText, clearWifi);
+        }
+
+        @JavascriptInterface
+        public void copyPcMonitorPairingCode() {
+            runOnUiThread(() -> {
+                ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+                if (clipboard == null) { return; }
+                ClipData clip = ClipData.newPlainText("时静电脑配对码", pcMonitor.pairingCode());
+                if (Build.VERSION.SDK_INT >= 33) {
+                    PersistableBundle extras = new PersistableBundle();
+                    extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+                    clip.getDescription().setExtras(extras);
+                }
+                clipboard.setPrimaryClip(clip);
+            });
+        }
 
         @JavascriptInterface
         public void setBrightness(int percent, boolean automatic) {
@@ -963,7 +1006,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String getVersion() {
-            return "1.7.7";
+            return "1.8.3";
         }
     }
 }

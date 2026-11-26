@@ -33,6 +33,15 @@
         </div>
       </div>
 
+      <button class="pc-summary" type="button" id="pcSummary" aria-label="查看电脑性能检测" hidden>
+        <span id="pcSummaryStatus" class="pc-summary-status"></span>
+        <span id="pcSummaryMetrics" class="pc-summary-metrics" hidden>
+          <span>CPU <b id="pcSummaryCpu">—</b></span>
+          <span>GPU <b id="pcSummaryGpu">—</b></span>
+          <span>内存 <b id="pcSummaryMemory">—</b></span>
+        </span>
+      </button>
+
       <div class="weather-block" id="weatherBlock">
         <div class="weather-icon" id="weatherIcon"></div>
         <span class="weather-temp" id="weatherTemp">--°</span>
@@ -107,6 +116,7 @@
       <button class="tab" data-tab="display" type="button">显示</button>
       <button class="tab" data-tab="schedule" type="button">日程</button>
       <button class="tab" data-tab="courses" type="button">课表</button>
+      <button class="tab" data-tab="performance" type="button">性能检测</button>
       <button class="tab" data-tab="about" type="button">关于</button>
     </nav>
 
@@ -470,6 +480,61 @@
         </div>
       </section>
 
+      <section class="tab-page pc-page" data-page="performance">
+        <div class="section">
+          <label class="switch-row">
+            <span class="switch-copy"><b>电脑性能检测</b><small>在时钟页显示 CPU、GPU 和内存占用</small></span>
+            <input id="pcMonitoringSwitch" type="checkbox" role="switch" data-setting="pcMonitoring">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <p class="pc-connection" id="pcConnection" role="status">已关闭</p>
+          <p class="hint pc-connection-help" id="pcConnectionHelp" hidden></p>
+        </div>
+        <div class="section" id="pcDetails" hidden></div>
+        <form class="section pc-link-form" id="pcLinkForm" hidden>
+          <label for="pcMode">连接方式</label>
+          <select id="pcMode">
+            <option value="usb">USB 有线</option>
+            <option value="wifi">Wi-Fi 无线</option>
+            <option value="auto">自动切换</option>
+          </select>
+          <p class="hint" id="pcModeHint"></p>
+          <div class="pc-wifi-fields" id="pcWifiFields" hidden>
+            <label for="pcWifiInput">Wi-Fi 配对信息</label>
+            <input id="pcWifiInput" type="password" maxlength="160" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="粘贴 Windows 版生成的配对信息">
+            <p class="hint" id="pcWifiSaved" hidden></p>
+          </div>
+          <div class="row-actions">
+            <button class="primary-btn" id="pcSaveConnection" type="submit">保存设置</button>
+            <button class="text-btn" id="pcForgetWifi" type="button" hidden>忘记 Wi-Fi 配对</button>
+          </div>
+          <p class="hint pc-link-feedback" id="pcLinkFeedback" role="status" hidden></p>
+        </form>
+        <details class="section pc-setup" id="pcSetup">
+          <summary>连接方法</summary>
+          <p class="hint">在电脑上启动时静 Windows 1.8.3，打开「性能检测 → USB 与 Wi-Fi 共享」。</p>
+          <div id="pcUsbSetup">
+            <h3>USB 有线</h3>
+            <ol>
+              <li>用 USB 数据线连接手机，在手机上开启 USB 调试并授权这台电脑。</li>
+              <li>在时静 Windows 版中启用 USB 连接，并输入下方的手机配对码。</li>
+            </ol>
+            <div class="pc-pairing" id="pcPairing" hidden>
+              <span>手机 USB 配对码</span>
+              <code id="pcPairingCode"></code>
+              <button class="text-btn" id="pcCopyCode" type="button">复制</button>
+            </div>
+          </div>
+          <div id="pcWifiSetup" hidden>
+            <h3>Wi-Fi 无线</h3>
+            <ol>
+              <li>让手机和电脑连接到同一局域网，在时静 Windows 版中启用 Wi-Fi 连接。</li>
+              <li>将电脑生成的配对信息完整粘贴到上方并保存。Windows 防火墙询问时，允许时静在专用网络通信。</li>
+            </ol>
+          </div>
+        </details>
+      </section>
+
       <section class="tab-page" data-page="about">
         <div class="about-hero">
           <div class="about-mark">时</div>
@@ -490,7 +555,7 @@
             <button class="text-btn" id="resetLookBtn" type="button">恢复默认外观</button>
             <button class="text-btn danger-text" id="exitBtn" type="button">退出应用</button>
           </div>
-          <div class="version">时静 v1.7.7</div>
+          <div class="version">时静 v1.8.3</div>
         </div>
       </section>
 
@@ -575,6 +640,7 @@
 
 <script src="lunar.js"></script>
 <script src="courses.js"></script>
+<script src="performance.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
