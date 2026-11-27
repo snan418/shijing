@@ -66,6 +66,11 @@ namespace ShiJingClock.Windows
             fetch = fetchSnapshot;
         }
 
+        internal void SetForegroundFrameTracking(bool enabled)
+        {
+            if (nativeMetrics != null && !disposed) nativeMetrics.SetForegroundFrameTracking(enabled);
+        }
+
         internal PcSnapshot GetSnapshot()
         {
             lock (snapshotGate)

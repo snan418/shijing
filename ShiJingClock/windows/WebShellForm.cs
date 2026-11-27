@@ -113,10 +113,12 @@ namespace ShiJingClock.Windows
 
                 core.AddHostObjectToScript("ShiJingNative", bridge);
                 string platformScript = Path.Combine(assets, "windows.js");
-                if (!File.Exists(platformScript))
+                string chartsScript = Path.Combine(assets, "desktop-performance.js");
+                if (!File.Exists(platformScript) || !File.Exists(chartsScript))
                     throw new FileNotFoundException("缺少 Windows 界面资源。请重新解压 Windows 版。");
                 string script = BridgeScript() + "\n;(function(){if(window!==window.top||location.origin!=='" +
-                    AppOrigin + "')return;\n" + File.ReadAllText(platformScript) + "\n})();";
+                    AppOrigin + "')return;\n" + File.ReadAllText(chartsScript) + "\n" +
+                    File.ReadAllText(platformScript) + "\n})();";
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
                 if (!IsDisposed && !willQuit) core.Navigate(AppPage);
             }
@@ -286,6 +288,12 @@ namespace ShiJingClock.Windows
             Show();
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             Activate();
+        }
+
+        internal void ShowPerformancePage()
+        {
+            RestoreWindow();
+            CallWeb("openPerformancePanel", "");
         }
 
         private void SetFullscreen(bool enabled)

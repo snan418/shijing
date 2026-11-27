@@ -25,9 +25,6 @@ import java.nio.charset.StandardCharsets;
 import org.json.JSONArray;
 
 public class SchoolImportActivity extends Activity {
-    private static final String NJTECH_FLOW = "njtech_flow";
-
-    private boolean njtechFlow;
     private final ArrayList<WebView> windows = new ArrayList<>();
     private FrameLayout frame;
     private Button back;
@@ -38,7 +35,6 @@ public class SchoolImportActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        njtechFlow = state != null && state.getBoolean(NJTECH_FLOW);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setBackgroundColor(Color.rgb(24, 29, 39));
@@ -61,6 +57,13 @@ public class SchoolImportActivity extends Activity {
         extract.setText("读取课表");
         controls.addView(extract);
         layout.addView(controls);
+        Button campusSignIn = new Button(this);
+        campusSignIn.setText("南工统一认证");
+        campusSignIn.setOnClickListener(v -> {
+            status.setText("正在打开南京工业大学统一身份认证。");
+            current().loadUrl(NjtechPortal.SIGN_IN);
+        });
+        layout.addView(campusSignIn);
         status = new TextView(this);
         status.setTextColor(Color.WHITE);
         status.setPadding(12, 8, 12, 8);
@@ -116,10 +119,9 @@ public class SchoolImportActivity extends Activity {
         site.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
-                if (request.isForMainFrame() && njtechFlow && "GET".equals(request.getMethod())) {
-                    String upgraded = NjtechPortal.secureCallback(url.toString());
+                if (request.isForMainFrame() && "GET".equals(request.getMethod())) {
+                    String upgraded = NjtechPortal.httpsAddress(url.toString());
                     if (upgraded != null) {
-                        status.setText("统一认证完成后正在返回教务平台。");
                         view.loadUrl(upgraded);
                         return true;
                     }
@@ -134,9 +136,9 @@ public class SchoolImportActivity extends Activity {
                 if (windows.isEmpty() || view != current()) { return; }
                 Uri uri = Uri.parse(url);
                 if (isHttps(uri)) {
-                    if (njtechFlow && NjtechPortal.isIdentityPage(uri.getHost())) {
+                    if (NjtechPortal.isIdentityPage(uri.getHost())) {
                         status.setText("请在学校的统一身份认证页面完成登录。");
-                    } else if (njtechFlow && "jwgl.njtech.edu.cn".equalsIgnoreCase(uri.getHost())) {
+                    } else if ("jwgl.njtech.edu.cn".equalsIgnoreCase(uri.getHost())) {
                         status.setText("登录后打开「个人课表」，选择学期，再点「读取课表」。");
                     }
                     // Avoid placing authorization callback parameters in the editable address.
@@ -154,7 +156,7 @@ public class SchoolImportActivity extends Activity {
 
     private void showAddress(Uri uri) {
         String display = uri.toString();
-        if (njtechFlow && NjtechPortal.isSchoolPage(uri.getHost()) && uri.getQueryParameter("code") != null) {
+        if (NjtechPortal.isSchoolPage(uri.getHost()) && uri.getQueryParameter("code") != null) {
             display = uri.buildUpon().clearQuery().fragment(null).build().toString();
         }
         address.setText(display);
@@ -183,6 +185,8 @@ public class SchoolImportActivity extends Activity {
     private void open() {
         String text = address.getText().toString().trim();
         if (!text.contains("://")) { text = "https://" + text; }
+        String upgraded = NjtechPortal.httpsAddress(text);
+        if (upgraded != null) { text = upgraded; }
         Uri uri = Uri.parse(text);
         if (!isHttps(uri)) {
             status.setText("请输入学校提供的 HTTPS 教务网址");
@@ -191,7 +195,6 @@ public class SchoolImportActivity extends Activity {
         ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
                 .hideSoftInputFromWindow(address.getWindowToken(), 0);
         address.clearFocus();
-        njtechFlow = NjtechPortal.isSchoolPage(uri.getHost());
         status.setText("打开个人课表并选择学期后，点「读取课表」。");
         current().loadUrl(text);
     }
@@ -232,7 +235,6 @@ public class SchoolImportActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        state.putBoolean(NJTECH_FLOW, njtechFlow);
         if (!windows.isEmpty()) { windows.get(0).saveState(state); }
     }
 

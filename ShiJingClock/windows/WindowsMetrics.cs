@@ -18,6 +18,8 @@ namespace ShiJingClock.Windows
             @"luid_0x([0-9a-f]{8})_0x([0-9a-f]{8})_phys_([0-9]+)(?:_eng_([0-9]+))?",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private readonly WindowsPerformanceCounters counters = new WindowsPerformanceCounters();
+        private readonly WindowsWirelessBattery wirelessBattery = new WindowsWirelessBattery();
+        private readonly WindowsFrameRate frameRate = new WindowsFrameRate();
         private readonly IntPtr gpuEngine, gpuMemory, cpuFrequency;
         private readonly Dictionary<string, DiskCounters> diskCounters =
             new Dictionary<string, DiskCounters>(StringComparer.OrdinalIgnoreCase);
@@ -38,6 +40,8 @@ namespace ShiJingClock.Windows
             gpuMemory = counters.Add(@"\GPU Adapter Memory(*)\Dedicated Usage");
             cpuFrequency = counters.Add(@"\Processor Information(_Total)\Processor Frequency");
         }
+
+        internal void SetForegroundFrameTracking(bool enabled) { frameRate.SetForegroundTracking(enabled); }
 
         internal PcSnapshot Read()
         {
@@ -60,15 +64,19 @@ namespace ShiJingClock.Windows
                 { "gpus", Graphics() },
                 { "disks", disks },
                 { "network", Network() },
+                { "wirelessDevices", wirelessBattery.Read() },
                 { "uptimeSeconds", GetTickCount64() / 1000 },
                 { "os", os }
             };
+            var fps = frameRate.Read();
+            if (fps != null) sample.Add("fps", fps);
             SetName(sample, "host", Environment.MachineName);
             return new PcSnapshot("connected", "", sample);
         }
 
         public void Dispose()
         {
+            frameRate.Dispose();
             counters.Dispose();
             if (nvidia != null) nvidia.Dispose();
         }

@@ -19,6 +19,27 @@
   var pdfLocation = new URL("./pdfjs/", location.href);
   var stopCamera = null;
 
+  window.resolveDesktopWeatherPlace = function (id, lat, lon) {
+    var query = new URLSearchParams({ latitude: String(lat), longitude: String(lon), localityLanguage: "zh" });
+    var controller = new AbortController();
+    var timeout = setTimeout(function () { controller.abort(); }, 6500);
+    fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?" + query.toString(),
+      { signal: controller.signal, credentials: "omit", redirect: "error" })
+      .then(function (response) {
+        if (!response.ok) throw new Error("Location lookup failed");
+        return response.json();
+      })
+      .then(function (data) {
+        function label(value) { return typeof value === "string" ? value.trim().slice(0, 80) : ""; }
+        var locality = label(data.locality);
+        var city = label(data.city);
+        var region = label(data.principalSubdivision);
+        window.onWeatherPlace(id, locality || city || region, locality && city ? city : region);
+      })
+      .catch(function () { window.onWeatherPlace(id, "", ""); })
+      .finally(function () { clearTimeout(timeout); });
+  };
+
   window.onDesktopBrightness = function (percent) {
     var app = document.getElementById("app");
     if (!app || !Number.isFinite(percent)) { return; }
@@ -49,6 +70,13 @@
   }
 
   function configureSections() {
+    document.documentElement.classList.add("windows-desktop");
+    var locationButton = document.getElementById("locBtn");
+    if (locationButton) {
+      var locationNote = element("p", "点击「使用当前位置」后，坐标会发送至 BigDataCloud 查询地名。也可手动搜索城市。");
+      locationNote.className = "hint";
+      locationButton.parentElement.insertAdjacentElement("afterend", locationNote);
+    }
     var bridge = window.Android;
     var version = document.querySelector(".version");
     if (bridge.runtimeVersion) { version.textContent = "时静 Windows v" + bridge.runtimeVersion(); }
@@ -80,19 +108,10 @@
     }
 
     var performance = document.querySelector('[data-page="performance"]');
-    var connection = document.getElementById("pcConnection");
     performance.querySelector(".switch-copy b").textContent = "本机性能检测";
     document.getElementById("pcSetup").hidden = true;
     document.getElementById("pcLinkForm").hidden = true;
-    if (bridge.openDesktopSharing) {
-      var sharing = element("div");
-      sharing.className = "section";
-      var title = element("div", "手机连接");
-      title.className = "section-title";
-      sharing.appendChild(title);
-      addActions(sharing, [action("USB 与 Wi-Fi 共享", function () { bridge.openDesktopSharing(); })]);
-      performance.insertBefore(sharing, connection.parentElement.nextElementSibling);
-    }
+    window.ShiJingDesktopPerformance.mount(performance, bridge);
 
     var widgetTransparency = document.getElementById("courseWidgetTransparency");
     if (bridge.showDesktopCourseWidget) {

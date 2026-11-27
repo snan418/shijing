@@ -7,9 +7,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("时静")]
 [assembly: AssemblyDescription("时静 Windows 桌面时钟")]
 [assembly: AssemblyProduct("ShiJingClock")]
-[assembly: AssemblyVersion("1.8.3.0")]
-[assembly: AssemblyFileVersion("1.8.3.0")]
-[assembly: AssemblyInformationalVersion("1.8.3")]
+[assembly: AssemblyVersion("1.8.6.0")]
+[assembly: AssemblyFileVersion("1.8.6.0")]
+[assembly: AssemblyInformationalVersion("1.8.6")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace ShiJingClock.Windows

@@ -30,6 +30,13 @@
     ].forEach(function (id) {
       els[id] = document.getElementById(id);
     });
+    if (window.ShiJingDesktopPerformance) {
+      var fpsSummary = document.createElement("span");
+      els.pcSummaryFps = document.createElement("b");
+      els.pcSummaryFps.id = "pcSummaryFps";
+      fpsSummary.append("帧率 ", els.pcSummaryFps);
+      els.pcSummaryMetrics.appendChild(fpsSummary);
+    }
     els.pcSummary.addEventListener("click", openSettings);
     els.pcCopyCode.addEventListener("click", function () {
       try {
@@ -65,6 +72,9 @@
         return;
       }
       update = payload;
+      if (window.ShiJingDesktopPerformance) {
+        window.ShiJingDesktopPerformance.record(payload.status === "connected" ? payload.sample : null);
+      }
       render();
     };
   }
@@ -72,6 +82,7 @@
   function setEnabled(next) {
     if (next === enabled) { return; }
     enabled = next;
+    if (!enabled && window.ShiJingDesktopPerformance) { window.ShiJingDesktopPerformance.clear(); }
     update = { status: "waiting" };
     if (els.pcMonitoringSwitch.disabled) {
       update.status = "unsupported";
@@ -193,6 +204,9 @@
   }
 
   function render() {
+    if (typeof enabled !== "boolean") return;
+    var desktop = window.ShiJingDesktopPerformance;
+    var shows = desktop ? desktop.metricEnabled : function () { return true; };
     var sample = update.status === "connected" && update.sample && typeof update.sample === "object"
       ? update.sample : null;
     var status = enabled ? update.status : "off";
@@ -200,9 +214,19 @@
     var hint = enabled && typeof update.message === "string" ? update.message.slice(0, 160) : "";
     els.pcSummary.hidden = !enabled;
     els.pcSummary.parentNode.classList.toggle("pc-monitoring", enabled);
-    els.pcSummaryStatus.hidden = !!sample;
-    els.pcSummaryStatus.textContent = label;
-    els.pcSummaryMetrics.hidden = !sample;
+    var fps = sample && desktop && shows("fps") ? formatFps((sample.fps || {}).value) : "";
+    var showSummaryMetrics = !!sample && (shows("cpu") || shows("gpu") || shows("memory") || !!fps);
+    els.pcSummaryStatus.hidden = showSummaryMetrics;
+    els.pcSummaryStatus.textContent = sample && !showSummaryMetrics ? "性能检测" : label;
+    els.pcSummaryMetrics.hidden = !showSummaryMetrics;
+    els.pcSummaryCpu.parentElement.hidden = !shows("cpu");
+    els.pcSummaryGpu.parentElement.hidden = !shows("gpu");
+    els.pcSummaryMemory.parentElement.hidden = !shows("memory");
+    if (els.pcSummaryFps) {
+      els.pcSummaryFps.parentElement.hidden = !fps;
+      els.pcSummaryFps.textContent = fps;
+      els.pcSummaryFps.title = fps ? name(sample.fps.name) : "";
+    }
     if (sample) {
       els.pcSummaryCpu.textContent = percent((sample.cpu || {}).percent) || "—";
       els.pcSummaryGpu.textContent = highestGpuLoad(sample.gpus) || "—";
@@ -212,11 +236,29 @@
     if (els.pcConnection.textContent !== label) { els.pcConnection.textContent = label; }
     els.pcConnectionHelp.hidden = !hint;
     if (els.pcConnectionHelp.textContent !== hint) { els.pcConnectionHelp.textContent = hint; }
-    els.pcDetails.hidden = !sample || !settingsOpen;
-    if (!sample) {
+    if (desktop) {
+      desktop.render(settingsOpen, enabled, sample);
+      var battery = document.getElementById("pcDesktopBattery");
+      if (battery) {
+        battery.hidden = !settingsOpen || !sample || !shows("battery");
+        battery.textContent = "";
+        if (!battery.hidden) renderWirelessDevices(battery, sample);
+      }
+      var clock = desktop.clockData();
+      if (clock) {
+        if (sample) {
+          renderDetails(sample, clock, shows, true);
+        } else {
+          clock.textContent = "";
+        }
+      }
+    }
+    var showDetails = !!sample && settingsOpen && (!desktop || desktop.isDetailed());
+    els.pcDetails.hidden = !showDetails;
+    if (!showDetails) {
       els.pcDetails.textContent = "";
-    } else if (settingsOpen) {
-      renderDetails(sample);
+    } else {
+      renderDetails(sample, els.pcDetails, shows, false);
     }
   }
 
@@ -243,6 +285,10 @@
 
   function percent(value) {
     return Number.isFinite(value) && value >= 0 && value <= 100 ? Math.round(value) + "%" : "";
+  }
+
+  function formatFps(value) {
+    return Number.isFinite(value) && value >= 0 ? Math.round(value * 10) / 10 + " FPS" : "";
   }
 
   function bytes(value) {
@@ -295,24 +341,41 @@
     });
     card.appendChild(list);
     parent.appendChild(card);
+    return card;
   }
 
-  function renderDetails(sample) {
+  function renderWirelessDevices(parent, sample) {
+    var readings = rows(sample.wirelessDevices).map(function (device) {
+      return [name(device.name) || "无线设备", percent(device.percent)];
+    }).filter(function (reading) { return reading[1]; });
+    var card = addCard(parent, "无线设备电量", readings.length ? readings : [["状态", "未读到可用电量"]]);
+    card.classList.add("pc-wireless-card");
+  }
+
+  function renderDetails(sample, target, shows, clock) {
     var cards = document.createDocumentFragment();
     var cpu = sample.cpu || {};
     var memory = sample.memory || {};
-    addCard(cards, "电脑", [
+    var desktop = window.ShiJingDesktopPerformance;
+    if (!clock && (!desktop || ["cpu", "gpu", "memory", "disk", "network"].some(shows))) addCard(cards, "电脑", [
       ["设备", name(sample.host)], ["系统", name(sample.os)], ["运行时间", uptime(sample.uptimeSeconds)],
-      ["网络延迟", numberWithUnit(sample.pingMs, " ms")]
+      ["网络延迟", shows("network") ? numberWithUnit(sample.pingMs, " ms") : ""]
     ]);
-    addCard(cards, "处理器", [
+    if (shows("cpu")) addCard(cards, "处理器", [
       ["型号", name(cpu.name)], ["占用", percent(cpu.percent)], ["温度", numberWithUnit(cpu.temperature, " °C")],
       ["频率", numberWithUnit(cpu.frequencyMhz, " MHz")], ["功耗", numberWithUnit(cpu.powerWatts, " W")]
     ]);
-    addCard(cards, "内存", [
+    if (shows("memory")) addCard(cards, "内存", [
       ["占用", percent(memory.percent)], ["已用 / 总量", capacity(memory.usedBytes, memory.totalBytes)]
     ]);
-    rows(sample.gpus).forEach(function (gpu, index) {
+    var frames = sample.fps || {};
+    var frameRate = formatFps(frames.value);
+    if (shows("fps") && (desktop || frameRate)) {
+      addCard(cards, "实时帧率", [
+        ["帧率", frameRate || "暂无读数"], ["来源", name(frames.name)]
+      ]);
+    }
+    if (shows("gpu")) rows(sample.gpus).forEach(function (gpu, index) {
       addCard(cards, "显卡 " + (index + 1), [
         ["型号", name(gpu.name)], ["占用", percent(gpu.percent)],
         ["温度", numberWithUnit(gpu.temperature, " °C")], ["频率", numberWithUnit(gpu.frequencyMhz, " MHz")],
@@ -320,30 +383,39 @@
         ["风扇", percent(gpu.fanPercent)]
       ]);
     });
-    rows(sample.disks).forEach(function (disk, index) {
+    if (shows("disk")) rows(sample.disks).forEach(function (disk, index) {
       addCard(cards, "磁盘 " + (name(disk.name) || index + 1), [
         ["空间占用", percent(disk.percent)], ["已用 / 总量", capacity(disk.usedBytes, disk.totalBytes)],
         ["读取", byteRate(disk.readBytesPerSec)], ["写入", byteRate(disk.writeBytesPerSec)]
       ]);
     });
-    rows(sample.network).forEach(function (adapter, index) {
+    if (shows("network")) rows(sample.network).forEach(function (adapter, index) {
       addCard(cards, "网络 " + (name(adapter.name) || index + 1), [
         ["接收", byteRate(adapter.receiveBytesPerSec)], ["发送", byteRate(adapter.sendBytesPerSec)]
       ]);
     });
+    if (shows("battery") && (clock || (!desktop && rows(sample.wirelessDevices).length))) {
+      renderWirelessDevices(cards, sample);
+    }
     if (!cards.firstChild) {
+      var anyHardware = ["cpu", "gpu", "memory", "disk", "network"].some(shows);
+      if (!clock && !anyHardware && shows("battery")) {
+        target.textContent = "";
+        return;
+      }
       var empty = document.createElement("p");
       empty.className = "hint";
-      empty.textContent = "电脑尚未返回可显示的性能数据。";
+      empty.textContent = anyHardware ? "电脑尚未返回可显示的性能数据。" : "未选择显示项目。";
       cards.appendChild(empty);
     }
-    els.pcDetails.textContent = "";
-    els.pcDetails.appendChild(cards);
+    target.replaceChildren(cards);
   }
 
   window.ShiJingPerformance = {
     init: init,
     setEnabled: setEnabled,
-    setSettingsOpen: setSettingsOpen
+    setSettingsOpen: setSettingsOpen,
+    formatFps: formatFps,
+    refresh: render
   };
 })();

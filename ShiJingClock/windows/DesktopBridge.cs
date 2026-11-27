@@ -16,16 +16,17 @@ namespace ShiJingClock.Windows
     [ClassInterface(ClassInterfaceType.AutoDual)]
     public sealed class DesktopBridge : IDisposable
     {
-        internal const string Version = "1.8.3";
+        internal const string Version = "1.8.6";
         private readonly WebShellForm owner;
         private readonly Action<string, string> callWeb;
         private readonly DesktopAi ai;
         private readonly DesktopCourseFiles courses;
         private readonly DesktopReminders reminders;
         private readonly DesktopCourseWidget widget;
+        private readonly PerformanceOverlay performanceOverlay;
         private readonly string legacySettings;
         private readonly PcHost host = new PcHost();
-        private readonly Timer monitor = new Timer { Interval = 2100 };
+        private readonly Timer monitor = new Timer { Interval = 1200 };
         private readonly Timer dimmer = new Timer { Interval = 2000 };
         private DesktopSharingForm sharing;
         private bool showMetrics, readingMetrics, disposed, automaticBrightness;
@@ -47,6 +48,11 @@ namespace ShiJingClock.Windows
             courses = assets == null ? new DesktopCourseFiles(owner, callWeb) : new DesktopCourseFiles(owner, callWeb, assets);
             reminders = new DesktopReminders(owner, callWeb, Path.Combine(folder, "reminders.json"));
             widget = new DesktopCourseWidget(owner, folder, () => callWeb("openCoursePanel", ""));
+            performanceOverlay = new PerformanceOverlay(owner, folder, owner.ShowPerformancePage, () =>
+            {
+                RefreshMonitor();
+                callWeb("onPerformanceOverlayClosed", "");
+            });
             legacySettings = Path.Combine(folder, "windows-settings.ini");
             monitor.Tick += delegate { PollMetrics(); };
             dimmer.Tick += delegate { ApplyBrightness(); };
@@ -159,42 +165,67 @@ namespace ShiJingClock.Windows
             {
                 if (showMetrics == enabled) return;
                 showMetrics = enabled;
-                monitorGeneration++;
-                monitor.Enabled = enabled;
-                if (enabled) PollMetrics();
+                RefreshMonitor();
             });
+        }
+
+        public void setPerformanceOverlay(bool enabled)
+        {
+            OnUi(() =>
+            {
+                if (performanceOverlay.Enabled == enabled) return;
+                performanceOverlay.Enabled = enabled;
+                RefreshMonitor();
+            });
+        }
+
+        public void setPerformanceOverlayMetrics(string csv) { OnUi(() => performanceOverlay.SetMetrics(csv)); }
+
+        public void setForegroundFrameTracking(bool enabled) { OnUi(() => host.SetForegroundFrameTracking(enabled)); }
+
+        private void RefreshMonitor()
+        {
+            monitorGeneration++;
+            monitor.Enabled = showMetrics || performanceOverlay.Enabled;
+            if (monitor.Enabled) PollMetrics();
         }
 
         private async void PollMetrics()
         {
-            if (!showMetrics || readingMetrics || disposed) return;
+            if (!monitor.Enabled || readingMetrics || disposed) return;
             readingMetrics = true;
             int generation = monitorGeneration;
             try
             {
-                string data = await Task.Run(() =>
-                {
-                    var snapshot = host.GetSnapshot();
-                    return Json(new { status = snapshot.Status, message = snapshot.Message,
-                                      sample = snapshot.Sample, transport = "local" });
-                });
-                if (showMetrics && !disposed && generation == monitorGeneration) callWeb("onPcPerformance", data);
+                var snapshot = await Task.Run(() => host.GetSnapshot());
+                if (disposed || generation != monitorGeneration) return;
+                if (performanceOverlay.Enabled) performanceOverlay.Update(snapshot);
+                if (showMetrics) callWeb("onPcPerformance", Json(new {
+                    status = snapshot.Status, message = snapshot.Message, sample = snapshot.Sample, transport = "local"
+                }));
             }
             catch (Exception)
             {
                 if (showMetrics && !disposed && generation == monitorGeneration)
                     callWeb("onPcPerformance", Json(new { status = "waiting", message = "暂时无法读取本机性能指标", transport = "local" }));
+                if (!disposed && generation == monitorGeneration && performanceOverlay.Enabled) performanceOverlay.Update(null);
             }
             finally { readingMetrics = false; }
         }
 
         public void openDesktopSharing()
         {
+            openDesktopSharingMode("usb");
+        }
+
+        public void openDesktopSharingMode(string mode)
+        {
             OnUi(() =>
             {
                 if (sharing == null || sharing.IsDisposed) sharing = new DesktopSharingForm(host);
                 if (!sharing.Visible) sharing.Show(owner);
                 sharing.Activate();
+                sharing.FocusConnection(mode == "wifi");
             });
         }
 
@@ -309,6 +340,7 @@ namespace ShiJingClock.Windows
             disposed = true;
             dimmer.Dispose();
             monitor.Dispose();
+            performanceOverlay.Dispose();
             if (sharing != null && !sharing.IsDisposed) sharing.Close();
             widget.Dispose();
             reminders.Dispose();

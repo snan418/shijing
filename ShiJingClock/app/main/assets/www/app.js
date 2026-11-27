@@ -259,6 +259,7 @@
     bindScheduleAi();
     window.ShiJingCourses.init(showConfirm);
     window.ShiJingPerformance.init(function () { openPanel("performance"); }, toast);
+    window.ShiJingPomodoro.init(function () { openPanel("pomodoro"); }, toast);
     document.getElementById("courseShortcut").addEventListener("click", function () { openPanel("courses"); });
     applyAll();
     if (settings.city.source === "geo" && settings.city.name === "当前位置") {
@@ -2109,7 +2110,13 @@
       ? region + " · " + name : name;
   }
 
-  function resolveWeatherPlace(city) {
+  function resolveWeatherPlace(city, freshLocation) {
+    if (window.ShiJingWindows && typeof window.resolveDesktopWeatherPlace === "function") {
+      if (!freshLocation) { return; }
+      locatingPlace = city;
+      window.resolveDesktopWeatherPlace(++placeRequestId, city.lat, city.lon);
+      return;
+    }
     if (!window.Android || !window.Android.resolveWeatherPlace) { return; }
     locatingPlace = city;
     window.Android.resolveWeatherPlace(++placeRequestId, city.lat, city.lon);
@@ -2118,7 +2125,10 @@
   window.onWeatherPlace = function (id, name, cityName) {
     if (id !== placeRequestId || settings.city !== locatingPlace) { return; }
     locatingPlace = null;
-    if (!name) { return; }
+    if (!name) {
+      if (window.ShiJingWindows) { toast("暂未查到地名，可在天气设置中搜索城市或区县"); }
+      return;
+    }
     settings.city.name = name;
     settings.city.admin1 = cityName || "";
     persistNow();
@@ -2129,6 +2139,7 @@
     var city = settings.city || DEFAULTS.city;
     els.cityName.textContent = city.name || "未设置";
     els.weatherCity.textContent = weatherPlaceLabel(city);
+    els.weatherCity.title = weatherPlaceLabel(city);
     var source = city.source === "geo" ? "已定位" : (city.source === "search" ? "已选择" : "默认城市");
     var region = city.admin1 && city.admin1 !== city.name ? city.admin1 : "";
     els.citySub.textContent = [region, source].filter(Boolean).join(" · ");
@@ -2420,7 +2431,7 @@
       fetchWeather(true);
       els.locBtn.disabled = false;
       els.locBtn.textContent = "使用当前位置";
-      resolveWeatherPlace(settings.city);
+      resolveWeatherPlace(settings.city, true);
       toast("已使用当前位置");
     }, function (error) {
       els.locBtn.disabled = false;
@@ -2883,6 +2894,7 @@
   }
 
   window.openCoursePanel = function () { openPanel("courses"); };
+  window.openPerformancePanel = function () { openPanel("performance"); };
 
   window.handleAndroidBack = function () {
     if (els.confirmModal.classList.contains("show")) {
@@ -2908,6 +2920,7 @@
 
   window.onAppResume = function () {
     window.ShiJingCourses.resume();
+    window.ShiJingPomodoro.resume();
     tick(true);
     applyBrightness();
     if (window.Android && window.Android.keepAwake) {

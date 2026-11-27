@@ -147,7 +147,7 @@ namespace ShiJingClock.Windows
         private sealed class SchoolBrowser : Form
         {
             private const string Campus = "jwgl.njtech.edu.cn";
-            private static readonly Regex SuccessQuery = new Regex(@"(^|&)status=success(&|$)");
+            private const string CampusSignIn = "https://jwgl.njtech.edu.cn/sso/ktiotlogin";
             private readonly string profile;
             private readonly string extractor;
             private readonly Action<string> import;
@@ -158,9 +158,9 @@ namespace ShiJingClock.Windows
             private readonly Button open;
             private readonly Button read;
             private readonly Button back;
+            private readonly Button campusSignIn;
             private readonly Button closePopup;
             private CoreWebView2Environment environment;
-            private bool campusFlow;
 
             internal SchoolBrowser(string profile, string extractor, Action<string> import)
             {
@@ -180,18 +180,20 @@ namespace ShiJingClock.Windows
                 back = Button("后退", GoBack);
                 open = Button("打开", Navigate);
                 read = Button("读取课表", async () => await ReadCourses());
+                campusSignIn = Button("南工统一认证", OpenCampusSignIn);
                 closePopup = Button("返回登录前页面", ClosePopup);
                 closePopup.Visible = false;
 
-                var toolbar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, AutoSize = true, Padding = new Padding(6) };
+                var toolbar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 6, AutoSize = true, Padding = new Padding(6) };
                 toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
                 toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-                for (int i = 0; i < 3; i++) toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                for (int i = 0; i < 4; i++) toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
                 toolbar.Controls.Add(back, 0, 0);
                 toolbar.Controls.Add(address, 1, 0);
                 toolbar.Controls.Add(open, 2, 0);
                 toolbar.Controls.Add(read, 3, 0);
-                toolbar.Controls.Add(closePopup, 4, 0);
+                toolbar.Controls.Add(campusSignIn, 4, 0);
+                toolbar.Controls.Add(closePopup, 5, 0);
                 status = new Label { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(8, 3, 8, 6),
                     Text = "请输入学校的 HTTPS 教务网址。登录后请打开个人课表并选择学期。" };
                 pageHost = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
@@ -203,7 +205,7 @@ namespace ShiJingClock.Windows
                 layout.Controls.Add(status, 0, 1);
                 layout.Controls.Add(pageHost, 0, 2);
                 Controls.Add(layout);
-                open.Enabled = read.Enabled = back.Enabled = false;
+                open.Enabled = read.Enabled = back.Enabled = campusSignIn.Enabled = false;
                 Shown += async (sender, args) => await Initialize();
             }
 
@@ -224,7 +226,7 @@ namespace ShiJingClock.Windows
                     if (IsDisposed) return;
                     await PushPage();
                     if (IsDisposed) return;
-                    open.Enabled = read.Enabled = back.Enabled = true;
+                    open.Enabled = read.Enabled = back.Enabled = campusSignIn.Enabled = true;
                     address.Focus();
                 }
                 catch (Exception)
@@ -253,9 +255,15 @@ namespace ShiJingClock.Windows
                         Uri uri;
                         if (Allowed(args.Uri, out uri)) return;
                         args.Cancel = true;
-                        string upgraded = campusFlow && !args.IsUserInitiated ? SecureCampusCallback(args.Uri) : null;
-                        if (upgraded != null) browser.Navigate(upgraded);
-                        else status.Text = "教务浏览器只允许 HTTPS 页面。";
+                        string upgraded = CampusHttpsAddress(args.Uri);
+                        if (upgraded != null)
+                        {
+                            BeginInvoke(new Action(() =>
+                            {
+                                if (!IsDisposed && !page.IsDisposed) browser.Navigate(upgraded);
+                            }));
+                        }
+                        else if (page == Current) status.Text = "教务浏览器只允许 HTTPS 页面。";
                     };
                     browser.FrameNavigationStarting += (sender, args) =>
                     {
@@ -271,7 +279,8 @@ namespace ShiJingClock.Windows
                     {
                         args.Handled = true;
                         Uri target;
-                        if (page != Current || pages.Count >= 4 || !Allowed(args.Uri, out target)) return;
+                        if (page != Current || pages.Count >= 4 ||
+                            (!Allowed(args.Uri, out target) && CampusHttpsAddress(args.Uri) == null)) return;
                         var deferral = args.GetDeferral();
                         try
                         {
@@ -317,17 +326,21 @@ namespace ShiJingClock.Windows
 
             private static bool CampusHost(string host)
             {
-                return host == Campus || host == "u.njtech.edu.cn" || host == "i.njtech.edu.cn";
+                return host == Campus || host == "jwc.njtech.edu.cn" || IsCampusIdentityHost(host);
             }
 
-            private static string SecureCampusCallback(string text)
+            private static bool IsCampusIdentityHost(string host)
+            {
+                return host == "u.njtech.edu.cn" || host == "i.njtech.edu.cn";
+            }
+
+            private static string CampusHttpsAddress(string text)
             {
                 Uri uri;
                 if (!Uri.TryCreate(text, UriKind.Absolute, out uri) || uri.Scheme != Uri.UriSchemeHttp ||
-                    uri.Host != Campus || uri.Port != 80 || uri.UserInfo.Length != 0 ||
-                    uri.AbsolutePath != "/sso/ktiotlogin" || uri.Fragment.Length != 0 ||
-                    !SuccessQuery.IsMatch(uri.Query.TrimStart('?'))) return null;
-                return "https://" + Campus + uri.PathAndQuery;
+                    !CampusHost(uri.Host) || uri.Port != 80 || uri.UserInfo.Length != 0) return null;
+                // OAuth's registered redirect_uri remains the school's original URL. Only upgrade navigation.
+                return "https://" + uri.Host + uri.PathAndQuery + uri.Fragment;
             }
 
             private void UpdateAddress()
@@ -337,6 +350,8 @@ namespace ShiJingClock.Windows
                 // Login callback query parameters need not be shown in the address bar.
                 address.Text = CampusHost(current.Host) && Regex.IsMatch(current.Query, @"[?&]code=")
                     ? current.GetLeftPart(UriPartial.Path) : current.AbsoluteUri;
+                if (IsCampusIdentityHost(current.Host)) status.Text = "请在南京工业大学统一身份认证页面完成登录。";
+                else if (current.Host == Campus) status.Text = "登录后打开个人课表，选择学期，再点击「读取课表」。";
             }
 
             private void Navigate()
@@ -345,10 +360,16 @@ namespace ShiJingClock.Windows
                 string text = address.Text.Trim();
                 if (!text.Contains("://")) text = "https://" + text;
                 Uri uri;
-                if (!Https(text, out uri)) { status.Text = "请输入学校提供的 HTTPS 教务网址。"; return; }
-                campusFlow = CampusHost(uri.Host);
+                if (!Https(CampusHttpsAddress(text) ?? text, out uri)) { status.Text = "请输入学校提供的 HTTPS 教务网址。"; return; }
                 status.Text = "登录后打开个人课表，选择学期，再点击「读取课表」。";
                 Current.CoreWebView2.Navigate(uri.AbsoluteUri);
+            }
+
+            private void OpenCampusSignIn()
+            {
+                if (Current == null || Current.CoreWebView2 == null) return;
+                status.Text = "正在打开南京工业大学统一身份认证。";
+                Current.CoreWebView2.Navigate(CampusSignIn);
             }
 
             private void GoBack()

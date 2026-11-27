@@ -7,6 +7,7 @@
 <meta name="color-scheme" content="dark">
 <title>时静 · 桌面时钟</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="pomodoro.css">
 </head>
 <body>
 <div id="app">
@@ -67,6 +68,7 @@
         <span class="hairline"></span>
         <span id="greeting">上午好，愿此刻从容</span>
       </div>
+      <button class="pomodoro-clock" id="pomodoroClock" type="button" hidden>番茄时钟</button>
     </main>
 
     <aside class="todo-panel" id="todoPanel">
@@ -115,6 +117,7 @@
       <button class="tab" data-tab="shiji" type="button">时迹</button>
       <button class="tab" data-tab="display" type="button">显示</button>
       <button class="tab" data-tab="schedule" type="button">日程</button>
+      <button class="tab" data-tab="pomodoro" type="button">番茄时钟</button>
       <button class="tab" data-tab="courses" type="button">课表</button>
       <button class="tab" data-tab="performance" type="button">性能检测</button>
       <button class="tab" data-tab="about" type="button">关于</button>
@@ -375,6 +378,36 @@
         </div>
       </section>
 
+      <section class="tab-page" data-page="pomodoro" aria-label="番茄时钟">
+        <div class="section pomodoro-card">
+          <div class="pomodoro-phases" role="group" aria-label="计时阶段">
+            <button id="pomodoroFocus" type="button" aria-pressed="true">专注</button>
+            <button id="pomodoroBreak" type="button" aria-pressed="false">休息</button>
+          </div>
+          <p class="pomodoro-time" id="pomodoroTime" role="timer">25:00</p>
+          <progress class="pomodoro-progress" id="pomodoroProgress" value="0" max="1" aria-label="计时进度"></progress>
+          <p class="pomodoro-status" id="pomodoroStatus" role="status"></p>
+          <div class="row-actions pomodoro-actions">
+            <button class="primary-btn" type="button" id="pomodoroToggle">开始专注</button>
+            <button class="text-btn" type="button" id="pomodoroReset" disabled>重置</button>
+          </div>
+          <p class="hint pomodoro-reminder" id="pomodoroReminder" hidden></p>
+          <button class="text-btn" type="button" id="pomodoroReminderAccess" hidden>启用后台提醒</button>
+        </div>
+        <form class="section" id="pomodoroDurations">
+          <div class="section-title">计时时长</div>
+          <div class="pomodoro-durations">
+            <label class="modal-field"><span>专注（分钟）</span>
+              <input id="pomodoroFocusMinutes" type="number" min="1" max="180" step="1" inputmode="numeric" value="25" required>
+            </label>
+            <label class="modal-field"><span>休息（分钟）</span>
+              <input id="pomodoroBreakMinutes" type="number" min="1" max="60" step="1" inputmode="numeric" value="5" required>
+            </label>
+          </div>
+          <button class="primary-btn" type="submit" id="pomodoroSave">保存时长</button>
+        </form>
+      </section>
+
       <section class="tab-page" data-page="courses">
         <div class="section course-page">
           <div class="schedule-head">
@@ -512,7 +545,7 @@
         </form>
         <details class="section pc-setup" id="pcSetup">
           <summary>连接方法</summary>
-          <p class="hint">在电脑上启动时静 Windows 1.8.3，打开「性能检测 → USB 与 Wi-Fi 共享」。</p>
+          <p class="hint">在时静 Windows 版的「性能检测」中选择 USB 有线连接或 Wi-Fi 无线连接。</p>
           <div id="pcUsbSetup">
             <h3>USB 有线</h3>
             <ol>
@@ -555,7 +588,7 @@
             <button class="text-btn" id="resetLookBtn" type="button">恢复默认外观</button>
             <button class="text-btn danger-text" id="exitBtn" type="button">退出应用</button>
           </div>
-          <div class="version">时静 v1.8.3</div>
+          <div class="version">时静 v1.8.6</div>
         </div>
       </section>
 
@@ -641,6 +674,7 @@
 <script src="lunar.js"></script>
 <script src="courses.js"></script>
 <script src="performance.js"></script>
+<script src="pomodoro.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

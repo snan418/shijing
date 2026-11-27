@@ -2,6 +2,7 @@ param(
     [string]$Output = (Join-Path $PSScriptRoot '..\build\windows\ShiJingClock.exe'),
     [string]$SdkPath,
     [string]$PdfArchive,
+    [string]$PresentMonPath,
     [ValidateSet('x64','x86')]
     [string]$Architecture = 'x64'
 )
@@ -68,6 +69,35 @@ $pdfPaths = @('package/LICENSE', 'package/build/pdf.min.mjs', 'package/build/pdf
 & tar.exe -xf $PdfArchive -C $pdfCache @pdfPaths
 if ($LASTEXITCODE -ne 0) { throw 'PDF.js 资源解包失败。' }
 
+if ($Architecture -eq 'x64') {
+    $presentMonVersion = '2.6.0'
+    $presentMonHash = 'B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF'
+    $presentMonLicenseHash = '4C949341B1893C8C6AD82F7FB4EEDF622CD1FD9C22A9AF8F19B2DAC19D1947B6'
+    $downloadPresentMon = [string]::IsNullOrWhiteSpace($PresentMonPath)
+    if ($downloadPresentMon) {
+        $PresentMonPath = Join-Path $repository "build\windows-sdk\PresentMon-$presentMonVersion"
+        $null = New-Item -ItemType Directory -Path $PresentMonPath -Force
+    }
+    $presentMon = Join-Path $PresentMonPath 'PresentMon.exe'
+    $presentMonLicense = Join-Path $PresentMonPath 'PresentMon-LICENSE.txt'
+    if ($downloadPresentMon -and (!(Test-Path -LiteralPath $presentMon -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $presentMon -Algorithm SHA256).Hash -ne $presentMonHash)) {
+        $uri = "https://github.com/GameTechDev/PresentMon/releases/download/v$presentMonVersion/PresentMon-$presentMonVersion-x64.exe"
+        Invoke-WebRequest -Uri $uri -UseBasicParsing -OutFile $presentMon -TimeoutSec 45
+    }
+    if ($downloadPresentMon -and (!(Test-Path -LiteralPath $presentMonLicense -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $presentMonLicense -Algorithm SHA256).Hash -ne $presentMonLicenseHash)) {
+        $uri = "https://raw.githubusercontent.com/GameTechDev/PresentMon/v$presentMonVersion/LICENSE.txt"
+        Invoke-WebRequest -Uri $uri -UseBasicParsing -OutFile $presentMonLicense -TimeoutSec 45
+    }
+    if (!(Test-Path -LiteralPath $presentMon -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $presentMon -Algorithm SHA256).Hash -ne $presentMonHash -or
+        !(Test-Path -LiteralPath $presentMonLicense -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $presentMonLicense -Algorithm SHA256).Hash -ne $presentMonLicenseHash) {
+        throw 'PresentMon 文件缺失或校验失败。'
+    }
+}
+
 $Output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
 $destination = [IO.Path]::GetDirectoryName($Output)
 [IO.Directory]::CreateDirectory($destination) | Out-Null
@@ -75,6 +105,7 @@ $args = @('/nologo', '/target:winexe', "/platform:$Architecture", '/langversion:
     '/optimize+', "/out:$Output", '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll',
     '/r:System.Windows.Forms.dll', '/r:System.Web.Extensions.dll', '/r:System.Security.dll',
     '/r:System.Management.dll', '/r:System.Net.Http.dll', '/r:System.IO.Compression.dll', "/r:$windowsBase", "/r:$core", "/r:$winForms")
+$args += "/win32manifest:$(Join-Path $PSScriptRoot 'ShiJingClock.manifest')"
 
 # Windows supports a PNG payload inside ICO. Reuse the Android launcher icon.
 $launcher = Join-Path $repository 'app\main\res\mipmap-xxxhdpi\ic_launcher.png'
@@ -96,8 +127,12 @@ try {
 }
 
 Copy-Item -LiteralPath $core,$winForms,$loader -Destination $destination -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ShiJingClock.exe.config') -Destination "$Output.config" -Force
 Copy-Item -LiteralPath $license -Destination (Join-Path $destination 'WebView2-LICENSE.txt') -Force
 Copy-Item -LiteralPath $notice -Destination (Join-Path $destination 'WebView2-NOTICE.txt') -Force
+if ($Architecture -eq 'x64') {
+    Copy-Item -LiteralPath $presentMon,$presentMonLicense -Destination $destination -Force
+}
 $sharedAssets = Join-Path $repository 'app\main\assets\www'
 $bundledAssets = Join-Path $destination 'www'
 $null = New-Item -ItemType Directory -Path $bundledAssets -Force

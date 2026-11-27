@@ -1,6 +1,6 @@
 # 时静 · ShiJingClock
 
-时静提供 Android 和 Windows 版本，将常亮时钟、天气、日程、AI 问答、课表和电脑性能检测放在同一界面。Windows 版共用 Android 界面，内置本机性能采集和手机连接共享。
+时静提供 Android 和 Windows 版本，将常亮时钟、番茄时钟、天气、日程、AI 问答、课表和电脑性能检测放在同一应用。Windows 版共用 Android 界面，内置本机性能采集和手机连接共享。
 
 [GitHub 仓库](https://github.com/snan418/shijing) · [GitHub Releases](https://github.com/snan418/shijing/releases)
 
@@ -8,17 +8,17 @@
 
 截图使用演示性能数据。
 
-![时静 Windows 时钟与性能摘要](docs/screenshots/windows-clock.png)
+![时静 Windows 时钟与性能卡片](docs/screenshots/windows-clock.png)
 
 ![时静 Windows 性能检测与连接入口](docs/screenshots/windows-performance.png)
 
 ## 安装与升级
 
-**Android**　使用 Android 7.0（API 24）或以上设备，打开 `ShiJingClock-v1.8.3.apk`。如系统提示，允许当前浏览器或文件管理器安装该 APK。已安装使用同一发布证书签名的旧版本时，可直接覆盖安装并保留本机数据。
+**Android**　使用 Android 7.0（API 24）或以上设备，打开 `ShiJingClock-v1.8.6.apk`。如系统提示，允许当前浏览器或文件管理器安装该 APK。已安装使用同一发布证书签名的旧版本时，可直接覆盖安装并保留本机数据。
 
 **Windows**　完整解压 Windows x64 版 ZIP，再运行 `ShiJingClock.exe`。支持 Windows 10／11 x64，需要 .NET Framework 4.8 和 Microsoft Edge WebView2 Runtime。程序依赖同目录的 DLL 和 `www` 文件夹。[获取 WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
 
-Windows 与 Android 同步更新到 `1.8.3`。Android 应用包名为 `com.dsh.deskclock`，构建版本号为 `31`。
+Windows 和 Android 版均为 `1.8.6`。Android 应用包名为 `com.dsh.deskclock`，构建版本号为 `33`。
 
 ## 时钟、天气与外观
 
@@ -27,13 +27,31 @@ Windows 与 Android 同步更新到 `1.8.3`。Android 应用包名为 `com.dsh.d
 | 数字时钟 | 在外观设置选择经典、翻页或描边。翻页数字使用半透明卡片。支持 12／24 小时制，可单独控制秒数和农历显示。 |
 | 时迹 | 可选同心双环和环绕双盘样式，以刻度呈现分与秒。 |
 | 显示设置 | 可调时钟大小、亮度和背景遮罩，支持自选背景和屏幕常亮。Windows 版以窗口比例对应横屏、竖屏和自动布局，按 F11 全屏，支持窗口置顶。亮度自适应需要设备具备环境光传感器。 |
-| 天气 | 显示当前温度、位置和当天高低温。支持选择天气城市或使用定位。天气来自 Open-Meteo，断网时可显示已有缓存。 |
+| 天气 | 显示当前温度、地点和当天高低温。支持搜索城市或区县。Windows 使用当前位置时，向 BigDataCloud 查询区县和城市名称。天气来自 Open-Meteo，断网时可显示已有缓存。 |
+
+## 番茄时钟
+
+Android 和 Windows 均可在时钟页的「设置 → 番茄时钟」开始专注或休息。默认专注 25 分钟、休息 5 分钟，可分别调整时长。支持暂停、继续和重置。运行中的倒计时也会显示在时钟页，计时和时长设置保存在当前设备。
+
+计时结束会显示完成状态并响铃。Android 首次使用后台响铃时可在番茄时钟页授权。Windows 关闭窗口后可在任务栏托盘继续运行。
 
 ## 电脑性能检测与连接
 
-在时静 Windows 版打开「设置 → 性能检测」。Windows 版直接采集本机指标，无需另外安装或启动 PhoneBox Agent。开启性能检测后，时钟页在日期和天气之间显示 CPU、GPU 和内存占用，设置页可查看显卡、磁盘、网络和运行时间等详情。传感器和显卡细项取决于硬件及驱动。
+在时静 Windows 版打开「设置 → 性能检测」。Windows 版直接采集本机指标。在「显示项目」中可单独选择帧率、CPU、GPU、内存、磁盘、网络和无线设备电量。传感器和显卡细项取决于硬件及驱动。
 
-要把电脑数据发送给手机，在性能检测页打开「手机连接共享」，可分别启停 USB 和 Wi-Fi。
+在「显示位置」开启「详细性能监测」可在设置页查看实时曲线和硬件数据。开启「时钟页显示详情」后，CPU、GPU、内存、帧率、网络接收与发送、磁盘读取与写入各有一张卡片，同一张卡片内显示当前读数和独立曲线。
+
+开启「性能悬浮窗」可在 Windows 桌面查看所选读数。「悬浮窗内容」中的选择与主页和设置页独立保存。悬浮窗可拖动，主窗口隐藏后仍可使用。
+
+性能检测页顶部可直接选择「USB 有线连接」或「Wi-Fi 无线连接」。
+
+### 实时帧率
+
+帧率读数会标明来源。开启「前台应用帧率」后，Windows x64 版可用随附的 PresentMon 读取当前前台应用或游戏的帧率。此项需要 Windows 性能日志采集权限。前台读数不可用时，可显示 Windows 桌面合成帧率。已通过 USB 或 Wi-Fi 连到电脑的手机，可以在性能检测页查看电脑提供的帧率。[PresentMon 采集权限与使用说明](https://github.com/GameTechDev/PresentMon/tree/v2.6.0)
+
+### 无线设备电量
+
+时静会显示 Windows 能报告电量的已连接蓝牙设备。也可以在 MyFinder Device Battery 的控制中心设置中开启「本机只读开放接口」，让时静读取该应用支持的设备，包括部分使用 2.4 GHz 接收器的外设。不同设备及接收器的电量上报能力各异。手机连上电脑后可在性能检测中查看电脑已读取的设备电量。[MyFinder Device Battery 本机接口](https://github.com/wushuai0802/myfinder-device-battery/blob/main/docs/local-api.md)
 
 ### USB 有线连接
 
@@ -74,7 +92,7 @@ USB 和 Wi-Fi 共享只提供配对后的性能数据。Wi-Fi 连接用 HTTPS �
 
 ### 导入和查看
 
-- **教务网站**：在「课表」点「教务网站导入」，输入学校提供的 HTTPS 教务网址。在学校网页完成登录，打开个人课表，选好学期后点「读取课表」。支持可识别的整学期列表和表格，导入前可核对第一周开学日期、周次、节次和教室。缺少时间时可按节次补填。
+- **教务网站**：在「课表」点「教务网站导入」，输入学校提供的教务网址。南京工业大学可在导入窗口点「南工统一认证」打开学校认证。在学校网页完成登录，打开个人课表，选好学期后点「读取课表」。支持可识别的整学期列表和表格，导入前可核对第一周开学日期、周次、节次和教室。缺少时间时可按节次补填。
 - **PDF**：点「导入 PDF」，选择最多 6 页的课表 PDF。应用会把页面图像发送至你配置的视觉 AI 接口，识别结果需要核对。
 - **文件**：可导入时静 JSON 备份和 UTF-8 CSV。在课表页使用「导出备份」可以保存本机课表。
 - **查看与维护**：再次打开课表时默认显示当前周，可跳转到其他周或查看全学期。支持录入单双周课程、课程笔记、课前提醒和单周调课、停课。课前提醒以当前选中的课表为准。
@@ -129,10 +147,10 @@ python build.py --sdk "C:\Android\Sdk" --java-home "C:\Java\jdk-21" --keystore "
 
 ### 构建 Windows 版
 
-在装有 .NET Framework 4.8 的 Windows 上，从源码项目目录运行下列命令。脚本使用系统自带的 C# 编译器，下载并校验固定版本的 WebView2 SDK 和 PDF.js。已有离线资源包时，可以用 `-SdkPath` 指定 SDK 解压目录、`-PdfArchive` 指定 PDF.js 压缩包。
+在装有 .NET Framework 4.8 的 Windows 上，从源码项目目录运行下列命令。脚本使用系统自带的 C# 编译器，下载并校验固定版本的 WebView2 SDK、PDF.js 和 x64 版 PresentMon。已有离线资源时，可用 `-SdkPath` 指定 SDK 解压目录、`-PdfArchive` 指定 PDF.js 压缩包、`-PresentMonPath` 指定包含 `PresentMon.exe` 和 `PresentMon-LICENSE.txt` 的文件夹。
 
 ```powershell
 .\windows\build.ps1 -Output .\build\windows\ShiJingClock.exe
 ```
 
-Windows ZIP 随附 WebView2 SDK 与 PDF.js 的许可文件。PDF.js 用于在本机渲染课表页面。[WebView2](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution) · [Mozilla PDF.js](https://github.com/mozilla/pdf.js)
+Windows x64 ZIP 随附 WebView2 SDK、PDF.js 和 PresentMon 的许可文件。PDF.js 用于在本机渲染课表页面。[WebView2](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution) · [Mozilla PDF.js](https://github.com/mozilla/pdf.js) · [PresentMon 2.6.0](https://github.com/GameTechDev/PresentMon/releases/tag/v2.6.0)

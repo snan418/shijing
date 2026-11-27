@@ -1,0 +1,186 @@
+.pc-share-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 10px;
+}
+
+.pc-share-option {
+  padding: 11px 12px;
+  border: 1px solid rgba(154, 223, 202, .32);
+  border-radius: 10px;
+  background: rgba(124, 215, 189, .10);
+  color: #e9f6f0;
+  text-align: left;
+  line-height: 1.35;
+}
+
+.pc-share-option:hover, .pc-share-option:focus-visible {
+  background: rgba(124, 215, 189, .23);
+  border-color: #a4e5cf;
+}
+
+.pc-share-option strong, .pc-share-option small { display: block; }
+.pc-share-option strong { font-size: 13px; }
+.pc-share-option small { color: #afc6c2; font-size: 10px; margin-top: 4px; }
+
+.pc-display-settings .switch-row input:focus-visible + .switch {
+  outline: 2px solid var(--time-color);
+  outline-offset: 3px;
+}
+
+.pc-display-settings .switch-copy small { color: rgba(255, 255, 255, .52); }
+.pc-metric-switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+.pc-metric-switches .switch-row { gap: 7px; }
+.pc-metric-switches .switch-row:nth-last-child(-n+2) { border-bottom: 0; }
+.pc-overlay-content-label { margin-top: 12px; }
+.pc-wireless-card dt { overflow-wrap: anywhere; }
+.pc-wireless-card dl { grid-template-columns: minmax(0, 1fr) auto; }
+
+.pc-chart-display { display: grid; gap: 9px; margin-top: 10px; }
+#pcDesktopCharts { margin: 0 0 10px; }
+.pc-chart-waiting { margin: 0; }
+
+.pc-live-chart, .pc-home-battery {
+  min-width: 0;
+  padding: 10px 11px 6px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: 10px;
+  background: rgba(124, 169, 195, .06);
+}
+
+.pc-live-chart h3, .pc-home-battery h3 { font-size: 12px; margin: 0 0 5px; }
+.pc-live-chart canvas { display: block; width: 100%; height: 119px; }
+.pc-chart-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; color: #d2deeb; font-size: 10px; }
+.pc-chart-legend span { display: inline-flex; gap: 5px; align-items: center; }
+.pc-chart-swatch { display: inline-block; width: 8px; height: 3px; border-radius: 2px; }
+
+.clock-stage.pc-home-detailed {
+  --time-size: calc(min(26.5vw, 30vh) * var(--clock-scale));
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  row-gap: 10px;
+}
+
+.pc-home-detailed .footer { grid-row: 4; }
+body.shiji-on:not(.shiji-orbit) .pc-home-detailed .shiji-clock {
+  width: calc(min(46vh, 48vw) * var(--shiji-scale, 1));
+  height: calc(min(46vh, 48vw) * var(--shiji-scale, 1));
+}
+
+.pc-home-performance {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  position: relative;
+  z-index: 2;
+  max-height: min(39vh, 270px);
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid rgba(255, 255, 255, .15);
+  border-radius: 13px;
+  padding: 9px 11px;
+  background: rgba(12, 23, 38, .68);
+  scrollbar-color: rgba(200, 222, 239, .5) transparent;
+  scrollbar-width: thin;
+}
+
+.pc-home-performance:focus-visible { outline: 2px solid var(--time-color); outline-offset: 2px; }
+.pc-home-performance-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.pc-home-performance h2 { margin: 0; font-size: 13px; font-weight: 550; }
+.pc-home-hardware-toggle {
+  padding: 2px 7px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, .06);
+  color: #e6eef7;
+  font-size: 10px;
+  line-height: 1.4;
+}
+.pc-home-hardware-toggle:hover { background: rgba(255, 255, 255, .13); }
+.pc-home-hardware-toggle:focus-visible { outline: 2px solid var(--time-color); outline-offset: 2px; }
+.pc-home-performance .pc-chart-display,
+.pc-home-data {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 154px), 1fr));
+  gap: 8px;
+  margin-top: 7px;
+}
+.pc-home-performance .pc-live-chart, .pc-home-battery {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 9px 4px;
+}
+.pc-home-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 5px;
+}
+.pc-home-card-head h3 { margin: 0; }
+.pc-home-card-value {
+  color: #f2f7fe;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.pc-home-card-source {
+  color: #afc2d5;
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pc-home-card-source:empty { display: none; }
+.pc-home-performance .pc-home-fps { border-color: rgba(247, 171, 140, .34); }
+.pc-home-fps .pc-home-card-value { color: #ffd4b9; }
+.pc-home-performance .pc-live-chart canvas { margin-top: auto; height: 65px; }
+.pc-home-data .hint { margin: 0; }
+
+.pc-home-performance[hidden],
+.pc-home-performance [hidden],
+.pc-home-data:empty { display: none; }
+
+@media (max-width: 560px) {
+  .windows-desktop .pc-summary-metrics > span { grid-template-columns: auto minmax(4ch, auto); }
+  .pc-home-performance .pc-chart-display { grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr)); }
+}
+
+@media (orientation: portrait) {
+  .clock-stage.pc-home-detailed {
+    --time-size: calc(min(27vw, 16vh) * var(--clock-scale));
+    grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+  }
+  .pc-home-detailed .todo-panel { max-height: 19vh; }
+  .pc-home-detailed .pc-home-performance { grid-row: 4; }
+  .pc-home-detailed .footer { grid-row: 5; }
+  body.shiji-on:not(.shiji-orbit) .pc-home-detailed .shiji-clock {
+    width: calc(min(30vh, 72vw) * var(--shiji-scale, 1));
+    height: calc(min(30vh, 72vw) * var(--shiji-scale, 1));
+  }
+}
+
+@media (orientation: portrait) and (max-height: 550px) {
+  .pc-home-performance { max-height: 30vh; }
+  .pc-home-detailed .todo-panel { max-height: 15vh; }
+  .pc-home-detailed .hero-meta { margin-top: 5px; }
+  body.shiji-on:not(.shiji-orbit) .pc-home-detailed .shiji-clock {
+    width: calc(min(24vh, 72vw) * var(--shiji-scale, 1));
+    height: calc(min(24vh, 72vw) * var(--shiji-scale, 1));
+  }
+}
+
+body.minimal-mode .clock-stage.pc-home-detailed {
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: 0 16px 58px;
+}
+
+body.minimal-mode .pc-home-detailed .pc-home-performance { grid-row: 2; }

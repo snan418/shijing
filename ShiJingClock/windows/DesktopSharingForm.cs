@@ -33,6 +33,8 @@ namespace ShiJingClock.Windows
         private readonly Label wifiStatus = Detail("");
         private readonly Label usbFeedback = Detail("");
         private readonly Label wifiFeedback = Detail("");
+        private readonly Panel scroller;
+        private readonly TableLayoutPanel usbSection, wifiSection;
         private bool usbBusy, wifiBusy, usbActive, wifiActive;
 
         internal DesktopSharingForm(PcHost host)
@@ -56,14 +58,14 @@ namespace ShiJingClock.Windows
             reveal.ForeColor = Muted;
             usbStatus.ForeColor = wifiStatus.ForeColor = Accent;
 
-            var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(18) };
+            scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(18) };
             var body = Column();
             scroller.Controls.Add(body);
             Controls.Add(scroller);
             Row(body, Heading("手机连接", 18));
             Row(body, Detail("开启共享后，手机可以读取此电脑的 CPU、内存、显卡、磁盘和网络指标。关掉此窗口可继续共享。"));
 
-            var usb = Section("USB 有线");
+            var usb = usbSection = Section("USB 有线");
             Row(usb, Detail("用数据线连接手机并授权 USB 调试。打开手机「设置 → 性能检测」，复制手机 USB 配对码。"));
             Row(usb, Detail("ADB 路径（可选，留空自动查找）"));
             Row(usb, FieldWithButton(adbPath, browse));
@@ -75,7 +77,7 @@ namespace ShiJingClock.Windows
             Row(usb, usbFeedback);
             Row(body, usb);
 
-            var wifi = Section("Wi-Fi 无线");
+            var wifi = wifiSection = Section("Wi-Fi 无线");
             Row(wifi, Detail("手机和电脑连接同一局域网。选择电脑的 IPv4 地址，启用后将配对信息粘贴到手机。"));
             wifiAddress.AccessibleName = "电脑的局域网 IPv4 地址";
             Row(wifi, FieldWithButton(wifiAddress, refresh));
@@ -97,6 +99,20 @@ namespace ShiJingClock.Windows
             wifiAddress.SelectedIndexChanged += (sender, args) => RenderControls();
             timer.Tick += (sender, args) => RenderStatus();
             RenderControls();
+        }
+
+        internal void FocusConnection(bool wifi)
+        {
+            if (!Visible) return;
+            BeginInvoke(new Action(() =>
+            {
+                if (IsDisposed || !Visible) return;
+                var input = wifi ? (Control)wifiAddress : usbCode;
+                var button = wifi ? wifiButton : usbButton;
+                if (input.CanFocus) input.Focus();
+                else if (button.CanFocus) button.Focus();
+                scroller.ScrollControlIntoView(wifi ? wifiSection : usbSection);
+            }));
         }
 
         protected override void OnVisibleChanged(EventArgs args)
