@@ -77,10 +77,12 @@ namespace ShiJingClock.Windows
                         object fps = Value(data, "fps");
                         double? number = Number(fps, "value");
                         string source = Value(fps, "source") as string;
+                        string tracking = Value(data, "fpsTracking") as string;
+                        string hint = FrameTrackingHint(tracking);
                         string heading = source == "dwm" ? "桌面合成帧率"
-                            : source == "presentmon" ? "前台应用帧率" : "实时帧率";
+                            : source == "presentmon" || hint.Length != 0 ? "前台应用帧率" : "实时帧率";
                         readings.Add(new Reading(heading, number.HasValue
-                            ? number.Value.ToString("0.#", CultureInfo.InvariantCulture) + " FPS" : "—"));
+                            ? number.Value.ToString("0.#", CultureInfo.InvariantCulture) + " FPS" : "—", hint));
                         break;
                     case "cpu":
                         readings.Add(new Reading("CPU", Percent(Number(Value(data, "cpu"), "percent"))));
@@ -98,11 +100,23 @@ namespace ShiJingClock.Windows
                         readings.Add(new Reading("磁盘", Rate(Value(data, "disks"), "readBytesPerSec", "writeBytesPerSec")));
                         break;
                     case "battery":
-                        readings.Add(new Reading("最低外设电量", Percent(Percentages(Value(data, "wirelessDevices")).Min())));
+                        readings.Add(new Reading("最低外设电量", LowestBattery(Value(data, "wirelessDevices"))));
                         break;
                 }
             }
             window.SetReadings(readings);
+        }
+
+        private static string FrameTrackingHint(string tracking)
+        {
+            switch (tracking)
+            {
+                case "waiting": return "等待前台应用提交画面。";
+                case "permission": return "当前 Windows 账户缺少性能日志采集权限。";
+                case "unavailable": return "前台应用帧率采集暂不可用。";
+                case "active": return "正在读取前台应用提交的帧率。";
+                default: return "";
+            }
         }
 
         private Point? ReadPosition()
@@ -145,12 +159,13 @@ namespace ShiJingClock.Windows
 
         private sealed class Reading
         {
-            internal readonly string Heading, Value;
+            internal readonly string Heading, Value, Hint;
 
-            internal Reading(string heading, string value)
+            internal Reading(string heading, string value, string hint = "")
             {
                 Heading = heading;
                 Value = value;
+                Hint = hint;
             }
         }
 
@@ -190,6 +205,22 @@ namespace ShiJingClock.Windows
             return value.HasValue && value <= 100 ? Format(value.Value) + "%" : "—";
         }
 
+        private static string LowestBattery(object rows)
+        {
+            var devices = rows as IEnumerable;
+            if (devices == null || rows is string) return "—";
+            double? lowest = null;
+            bool charging = false;
+            foreach (object device in devices)
+            {
+                double? level = Number(device, "percent");
+                if (!level.HasValue || level > 100 || (lowest.HasValue && level >= lowest)) continue;
+                lowest = level;
+                charging = true.Equals(Value(device, "charging"));
+            }
+            return Percent(lowest) + (charging ? " · 充电中" : "");
+        }
+
         private static string Rate(object rows, string first, string second)
         {
             var values = Numbers(rows, first).Concat(Numbers(rows, second)).ToArray();
@@ -213,6 +244,7 @@ namespace ShiJingClock.Windows
             private static readonly Color Muted = Color.FromArgb(175, 195, 212);
             private readonly Font textFont = new Font("Microsoft YaHei UI", 9f);
             private readonly Font numberFont = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold);
+            private readonly ToolTip tips = new ToolTip { ShowAlways = true };
             private readonly Label title = new Label();
             private readonly Label empty = new Label();
             private readonly Button preferences;
@@ -328,6 +360,12 @@ namespace ShiJingClock.Windows
                     Label heading = headings[i], value = values[i];
                     if (heading.Text != reading.Heading) heading.Text = reading.Heading;
                     if (value.Text != reading.Value) value.Text = reading.Value;
+                    if (value.AccessibleDescription != reading.Hint)
+                    {
+                        value.AccessibleDescription = reading.Hint;
+                        tips.SetToolTip(heading, reading.Hint);
+                        tips.SetToolTip(value, reading.Hint);
+                    }
                     heading.Visible = value.Visible = true;
                 }
                 for (int i = readings.Count; i < rowCount; i++) headings[i].Visible = values[i].Visible = false;
@@ -404,6 +442,7 @@ namespace ShiJingClock.Windows
             {
                 base.Dispose(disposing);
                 if (!disposing) return;
+                tips.Dispose();
                 textFont.Dispose();
                 numberFont.Dispose();
             }

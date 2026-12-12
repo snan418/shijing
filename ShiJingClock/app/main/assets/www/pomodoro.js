@@ -13,6 +13,7 @@
   var ui;
   var toast;
   var audio;
+  var refreshTimer = null;
 
   function minutes(value, max, fallback) {
     var number = Number(value);
@@ -138,6 +139,19 @@
     ui.access.hidden = !running || !isPermissionError(state.alarm);
   }
 
+  // Align updates with the next displayed second. The native reminder is
+  // owned by the deadline, independent of this view timer.
+  function scheduleRefresh(now) {
+    if (refreshTimer !== null) {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+    }
+    if (!state.deadline) { return; }
+    var left = Math.max(1, state.deadline - now);
+    var delay = document.visibilityState === "hidden" ? left : (left - 1) % 1000 + 1;
+    refreshTimer = setTimeout(refresh, delay);
+  }
+
   function refresh() {
     var now = Date.now();
     if (state.deadline && state.deadline <= now) {
@@ -150,12 +164,13 @@
       if (notifyNow) { toast(phases[state.phase] + "已完成"); }
     }
     render(now);
+    scheduleRefresh(now);
   }
 
   function restartReminder() {
     state.alarm = scheduleReminder();
     save();
-    render(Date.now());
+    refresh();
   }
 
   function resume() {
@@ -236,7 +251,6 @@
     });
     syncDurations();
     document.addEventListener("visibilitychange", refresh);
-    setInterval(refresh, 250);
     resume();
   }
 

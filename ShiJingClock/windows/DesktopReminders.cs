@@ -34,8 +34,7 @@ namespace ShiJingClock.Windows
         private AlarmWindow alarm;
 
         internal DesktopReminders(Form owner, Action<string, string> callWeb)
-            : this(owner, callWeb, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "ShiJingClock", "reminders.json")) { }
+            : this(owner, callWeb, Path.Combine(AppStorage.Root, "reminders.json")) { }
 
         internal DesktopReminders(Form owner, Action<string, string> callWeb, string path)
         {

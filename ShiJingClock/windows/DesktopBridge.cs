@@ -4,7 +4,6 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -16,7 +15,7 @@ namespace ShiJingClock.Windows
     [ClassInterface(ClassInterfaceType.AutoDual)]
     public sealed class DesktopBridge : IDisposable
     {
-        internal const string Version = "1.8.6";
+        internal const string Version = "1.9.0";
         private readonly WebShellForm owner;
         private readonly Action<string, string> callWeb;
         private readonly DesktopAi ai;
@@ -27,23 +26,17 @@ namespace ShiJingClock.Windows
         private readonly string legacySettings;
         private readonly PcHost host = new PcHost();
         private readonly Timer monitor = new Timer { Interval = 1200 };
-        private readonly Timer dimmer = new Timer { Interval = 2000 };
+        private readonly DesktopBrightness brightness;
         private DesktopSharingForm sharing;
-        private bool showMetrics, readingMetrics, disposed, automaticBrightness;
-        private int manualBrightness = 100;
+        private bool showMetrics, readingMetrics, disposed;
         private int monitorGeneration;
-        private object lightSensor;
-        private MethodInfo readLight;
-        private PropertyInfo illuminance;
-        private bool checkedForLightSensor;
 
         internal DesktopBridge(WebShellForm owner, Action<string, string> callWeb, string assets = null,
             string storageFolder = null)
         {
             this.owner = owner;
             this.callWeb = callWeb;
-            string folder = storageFolder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "ShiJingClock");
+            string folder = storageFolder ?? AppStorage.Root;
             ai = new DesktopAi(folder);
             courses = assets == null ? new DesktopCourseFiles(owner, callWeb) : new DesktopCourseFiles(owner, callWeb, assets);
             reminders = new DesktopReminders(owner, callWeb, Path.Combine(folder, "reminders.json"));
@@ -55,7 +48,7 @@ namespace ShiJingClock.Windows
             });
             legacySettings = Path.Combine(folder, "windows-settings.ini");
             monitor.Tick += delegate { PollMetrics(); };
-            dimmer.Tick += delegate { ApplyBrightness(); };
+            brightness = new DesktopBrightness(level => callWeb("onDesktopBrightness", Json(level)));
         }
 
         private static string Json(object value)
@@ -111,52 +104,7 @@ namespace ShiJingClock.Windows
 
         public void setBrightness(int value, bool automatic)
         {
-            OnUi(() =>
-            {
-                manualBrightness = Math.Max(10, Math.Min(value, 100));
-                automaticBrightness = automatic;
-                if (automatic && !checkedForLightSensor)
-                {
-                    checkedForLightSensor = true;
-                    try
-                    {
-                        Type sensorType = Type.GetType("Windows.Devices.Sensors.LightSensor, Windows, ContentType=WindowsRuntime", false);
-                        if (sensorType != null)
-                        {
-                            readLight = sensorType.GetMethod("GetCurrentReading");
-                            if (readLight != null)
-                            {
-                                illuminance = readLight.ReturnType.GetProperty("IlluminanceInLux");
-                                if (illuminance != null) lightSensor = sensorType.GetMethod("GetDefault").Invoke(null, null);
-                            }
-                        }
-                    }
-                    catch (TargetInvocationException) { }
-                    catch (COMException) { }
-                }
-                dimmer.Enabled = automatic && lightSensor != null;
-                ApplyBrightness();
-            });
-        }
-
-        private void ApplyBrightness()
-        {
-            int level = manualBrightness;
-            if (automaticBrightness && lightSensor != null)
-            {
-                try
-                {
-                    object reading = readLight.Invoke(lightSensor, null);
-                    if (reading != null)
-                    {
-                        float lux = Convert.ToSingle(illuminance.GetValue(reading));
-                        if (!Single.IsNaN(lux) && lux >= 0)
-                            level = (int)Math.Round(100 * Math.Min(1, 0.10 + 0.9 * Math.Log10(1 + lux) / 3.4));
-                    }
-                }
-                catch (TargetInvocationException) { }
-            }
-            callWeb("onDesktopBrightness", Json(level));
+            OnUi(() => brightness.Configure(value, automatic));
         }
 
         public void setPcMonitoring(bool enabled)
@@ -338,7 +286,7 @@ namespace ShiJingClock.Windows
         {
             if (disposed) return;
             disposed = true;
-            dimmer.Dispose();
+            brightness.Dispose();
             monitor.Dispose();
             performanceOverlay.Dispose();
             if (sharing != null && !sharing.IsDisposed) sharing.Close();

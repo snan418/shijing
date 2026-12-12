@@ -22,9 +22,9 @@ ANDROID = "{http://schemas.android.com/apk/res/android}"
 EXE = ".exe" if os.name == "nt" else ""
 
 
-def tool(args, *, allow_crash=False, env=None):
+def tool(args, *, allow_crash=False, env=None, cwd=ROOT):
     command = [str(arg) for arg in args]
-    result = subprocess.run(command, cwd=ROOT, env=env, check=False)
+    result = subprocess.run(command, cwd=cwd, env=env, check=False)
     # Some Windows Android SDK builds write the complete ZIP data and crash
     # before emitting the central directory. Only the resource linker may recover.
     if result.returncode and not (
@@ -95,6 +95,31 @@ def package(linked, partial, dex, destination):
             raise BadZipFile("APK assembly failed integrity validation")
 
 
+def link_resources(aapt2, android_jar, stage, sdk):
+    # On Windows aapt2 may resolve even relative paths to a non-ASCII working
+    # directory and fail opening its output. Stage only public app resources.
+    parent = ROOT / stage
+    if os.name == "nt" and not str(parent).isascii():
+        candidates = (Path(tempfile.gettempdir()), sdk, sdk.parent)
+        parent = next((p for p in candidates if str(p).isascii() and os.access(p, os.W_OK)), None)
+        if parent is None:
+            raise RuntimeError("Set TEMP to a writable ASCII directory for Windows aapt2")
+    with tempfile.TemporaryDirectory(prefix="shijing-res-", dir=parent) as directory:
+        work = Path(directory)
+        shutil.copytree(MAIN / "res", work / "res")
+        shutil.copytree(MAIN / "assets", work / "assets")
+        shutil.copyfile(MAIN / "AndroidManifest.xml", work / "AndroidManifest.xml")
+        tool([aapt2, "compile", "--dir", "res", "-o", "resources.zip"], cwd=work)
+        partial = tool([
+            aapt2, "link", "-o", "linked.apk", "-I", android_jar, "--manifest",
+            "AndroidManifest.xml", "-A", "assets", "--min-sdk-version", MIN_SDK,
+            "--target-sdk-version", SDK_API, "--auto-add-overlay", "resources.zip"
+        ], cwd=work, allow_crash=os.name == "nt")
+        linked = ROOT / stage / "linked.apk"
+        shutil.copyfile(work / "linked.apk", linked)
+        return linked, partial
+
+
 def build(options):
     version = ElementTree.parse(MAIN / "AndroidManifest.xml").getroot().get(
         ANDROID + "versionName"
@@ -121,22 +146,11 @@ def build(options):
     # External SDK and JDK tools use project-relative paths for source files.
     with tempfile.TemporaryDirectory(prefix=".android-build-", dir=ROOT) as temporary:
         stage = Path(temporary).relative_to(ROOT)
-        flats = stage / "flat"
         classes = stage / "classes"
         dex = stage / "dex"
-        for folder in (flats, classes, dex):
+        for folder in (classes, dex):
             (ROOT / folder).mkdir()
-        resources = sorted(path.relative_to(ROOT) for path in (MAIN / "res").rglob("*")
-                           if path.is_file())
-        tool([aapt2, "compile", "-o", flats, *resources])
-        linked = stage / "linked.apk"
-        partial = tool([
-            aapt2, "link", "-o", linked, "-I", android_jar, "--manifest",
-            (MAIN / "AndroidManifest.xml").relative_to(ROOT), "-A",
-            (MAIN / "assets").relative_to(ROOT), "--min-sdk-version", MIN_SDK,
-            "--target-sdk-version", SDK_API, "--auto-add-overlay",
-            *sorted(path.relative_to(ROOT) for path in (ROOT / flats).glob("*.flat"))
-        ], allow_crash=os.name == "nt")
+        linked, partial = link_resources(aapt2, android_jar, stage, sdk)
 
         sources = sorted(path.relative_to(ROOT) for path in (MAIN / "java").rglob("*.java"))
         tool([javac, "-encoding", "UTF-8", "--release", "8",
@@ -146,7 +160,7 @@ def build(options):
               "--lib", android_jar, "--output", dex,
               *sorted(path.relative_to(ROOT) for path in (ROOT / classes).rglob("*.class"))])
         ready = ROOT / stage / "aligned.apk"
-        package(ROOT / linked, partial, ROOT / dex, ready)
+        package(linked, partial, ROOT / dex, ready)
         if options.keystore:
             signed = ROOT / stage / "signed.apk"
             signing_env = os.environ.copy()

@@ -8,6 +8,7 @@
 <title>时静 · 桌面时钟</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="pomodoro.css">
+<link rel="stylesheet" href="dawn.css">
 </head>
 <body>
 <div id="app">
@@ -56,10 +57,12 @@
       <div class="time-row">
         <div class="time" id="timeText">00:00</div>
         <div class="flip-clock hidden" id="flipClock" aria-hidden="true"></div>
-        <div class="shiji-clock" id="shijiClock" aria-hidden="true">
-          <svg id="shijiSvg" viewBox="0 0 400 400" role="img" aria-label="时迹表盘"></svg>
-        </div>
+        <div class="shiji-clock" id="shijiClock" aria-hidden="true"></div>
         <div class="seconds-wrap" id="secondsWrap">
+          <svg class="second-dial" viewBox="0 0 100 100" aria-hidden="true" fill="none">
+            <circle class="base" cx="50" cy="50" r="46" stroke-width="4"/>
+            <circle class="elapsed" id="secondArc" cx="50" cy="50" r="46" stroke-width="3" stroke-dasharray="289.03" stroke-dashoffset="289.03"/>
+          </svg>
           <span class="seconds" id="secondsText">00</span>
         </div>
       </div>
@@ -70,6 +73,8 @@
       </div>
       <button class="pomodoro-clock" id="pomodoroClock" type="button" hidden>番茄时钟</button>
     </main>
+
+    <svg id="shijiSvg" viewBox="0 0 400 400" role="img" aria-label="时迹表盘"></svg>
 
     <aside class="todo-panel" id="todoPanel">
       <div class="todo-head">
@@ -87,8 +92,12 @@
     </aside>
 
     <footer class="footer" id="footerHint">
-      <span class="hint-dot"></span>
-      轻触屏幕显示设置 · 长按打开面板
+      <nav class="quick-bar" aria-label="快捷入口">
+        <button type="button" data-quick="schedule">日程</button>
+        <button type="button" data-quick="pomodoro">番茄钟</button>
+        <button type="button" data-quick="courses">课表</button>
+        <button type="button" data-quick="performance">性能</button>
+      </nav>
     </footer>
 
     <button class="icon-btn settings-btn" id="settingsBtn" aria-label="打开设置">
@@ -104,7 +113,7 @@
   <section class="panel" id="panel" aria-hidden="true" aria-label="设置面板">
     <header class="panel-head">
       <div>
-        <div class="panel-kicker">SHIJING · SETTINGS</div>
+        <div class="panel-kicker">SHIJING</div>
         <h1>时静</h1>
       </div>
       <button class="icon-btn close-btn" id="closeBtn" aria-label="关闭设置">
@@ -574,6 +583,7 @@
           <div>
             <h2>时静</h2>
             <p>让时间安静地停在屏幕上</p>
+            <div class="design-credit">Designed by 楠木</div>
           </div>
         </div>
         <div class="section">
@@ -588,7 +598,7 @@
             <button class="text-btn" id="resetLookBtn" type="button">恢复默认外观</button>
             <button class="text-btn danger-text" id="exitBtn" type="button">退出应用</button>
           </div>
-          <div class="version">时静 v1.8.6</div>
+          <div class="version">时静 v1.9.0</div>
         </div>
       </section>
 
@@ -672,9 +682,15 @@
 </div>
 
 <script src="lunar.js"></script>
+<script src="calendar.js"></script>
+<script src="settings.js"></script>
+<script src="shiji.js"></script>
+<script src="weather.js"></script>
 <script src="courses.js"></script>
+<script src="metrics.js"></script>
 <script src="performance.js"></script>
 <script src="pomodoro.js"></script>
+<script src="dawn.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

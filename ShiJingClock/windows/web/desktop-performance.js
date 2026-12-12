@@ -18,7 +18,7 @@
   var ui;
   var detailed = false;
   var clockDetails = false;
-  var latestSample = null;
+  var latestPoint = null;
 
   function node(tag, className, text) {
     var element = document.createElement(tag);
@@ -125,13 +125,24 @@
       save(metricPreference, JSON.stringify(selected));
       refresh();
     }));
+    var foregroundSwitch = null;
+    var foregroundStatus = null;
     if (typeof bridge.setForegroundFrameTracking === "function") {
-      var foreground = read(foregroundFpsPreference) === "true";
-      selection.appendChild(switchRow("pcForegroundFpsSwitch", "前台应用帧率（PresentMon）",
-        "通过 Windows 采集权限读取前台应用帧率。默认显示桌面合成帧率。", foreground, function (checked) {
+      var foreground = read(foregroundFpsPreference) !== "false";
+      var foregroundRow = switchRow("pcForegroundFpsSwitch", "前台应用帧率（PresentMon）",
+        "切换到游戏或其他要测量的应用。悬浮窗可跟随显示。", foreground, function (checked) {
           save(foregroundFpsPreference, String(checked));
           bridge.setForegroundFrameTracking(checked);
-        }));
+          foregroundStatus.hidden = !checked;
+          foregroundStatus.textContent = checked ? "准备采集前台应用帧率…" : "";
+        });
+      foregroundSwitch = foregroundRow.querySelector("input");
+      foregroundStatus = node("p", "hint pc-foreground-fps-status");
+      foregroundStatus.id = "pcForegroundFpsStatus";
+      foregroundStatus.setAttribute("role", "status");
+      foregroundStatus.hidden = true;
+      foregroundSwitch.setAttribute("aria-describedby", foregroundStatus.id);
+      selection.append(foregroundRow, foregroundStatus);
       bridge.setForegroundFrameTracking(foreground);
     }
     page.insertBefore(selection, details);
@@ -187,12 +198,14 @@
       clockData.hidden = !clockData.hidden;
       hardwareButton.setAttribute("aria-expanded", String(!clockData.hidden));
       hardwareButton.textContent = clockData.hidden ? "硬件详情" : "收起详情";
+      if (!clockData.hidden) refresh();
     });
     home.append(homeHead, clockData, clockCharts.root);
     stage.insertBefore(home, document.getElementById("footerHint"));
     ui = {
       stage: stage, home: home, hardwareButton: hardwareButton, clockData: clockData,
-      settingsCharts: settingsCharts, clockCharts: clockCharts
+      settingsCharts: settingsCharts, clockCharts: clockCharts,
+      foregroundSwitch: foregroundSwitch, foregroundStatus: foregroundStatus
     };
 
     var observer = new ResizeObserver(drawVisible);
@@ -301,57 +314,22 @@
       var header = node("header", "pc-home-card-head");
       header.append(heading, legend);
       root.appendChild(header);
-      if (unit === "fps") {
-        root.classList.add("pc-home-fps");
-        source = node("small", "pc-home-card-source");
-        root.appendChild(source);
-      }
     } else {
       root.append(heading, legend);
+    }
+    if (unit === "fps") {
+      if (homeCard) root.classList.add("pc-home-fps");
+      source = node("small", homeCard ? "pc-home-card-source" : "pc-chart-source");
+      root.appendChild(source);
     }
     root.appendChild(canvas);
     return { root: root, canvas: canvas, title: title, series: series, unit: unit, homeCard: homeCard, source: source };
   }
 
-  function percent(value) {
-    return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
-  }
-
-  function nonNegative(value) {
-    return Number.isFinite(value) && value >= 0 ? value : null;
-  }
-
-  function sum(adapters, key) {
-    var values = adapters.map(function (adapter) { return adapter && adapter[key]; })
-      .filter(function (value) { return Number.isFinite(value) && value >= 0; });
-    return values.length ? values.reduce(function (total, value) { return total + value; }, 0) : null;
-  }
-
-  function values(sample) {
-    sample = sample || {};
-    var gpus = Array.isArray(sample.gpus) ? sample.gpus : [];
-    var loads = gpus.map(function (gpu) { return gpu ? percent(gpu.percent) : null; })
-      .filter(function (load) { return load !== null; });
-    var adapters = Array.isArray(sample.network) ? sample.network : [];
-    var disks = Array.isArray(sample.disks) ? sample.disks : [];
-    var fps = sample.fps || {};
-    return {
-      cpu: percent((sample.cpu || {}).percent),
-      gpu: loads.length ? Math.max.apply(null, loads) : null,
-      memory: percent((sample.memory || {}).percent),
-      fps: nonNegative(fps.value),
-      fpsSource: typeof fps.name === "string" ? fps.name.slice(0, 120) : "",
-      receive: sum(adapters, "receiveBytesPerSec"),
-      send: sum(adapters, "sendBytesPerSec"),
-      read: sum(disks, "readBytesPerSec"),
-      write: sum(disks, "writeBytesPerSec")
-    };
-  }
-
-  function record(sample) {
+  function record(point) {
     if (!detailed && !clockDetails) return;
     var time = performance.now();
-    if (sample || history.length) history.push({ time: time, data: values(sample) });
+    if (point || history.length) history.push({ time: time, data: point || window.ShiJingMetrics.values(null) });
     while (history.length && (history[0].time < time - historyLength || history.length > 96)) history.shift();
   }
 
@@ -367,17 +345,25 @@
   function renderClockBattery(card, sample) {
     card.root.hidden = !sample || !metricEnabled("battery");
     if (card.root.hidden) return;
-    var batteries = Array.isArray(sample.wirelessDevices) ? sample.wirelessDevices : [];
-    var battery = batteries.filter(function (device) { return device && percent(device.percent) !== null; })
-      .reduce(function (lowest, device) { return !lowest || device.percent < lowest.percent ? device : lowest; }, null);
+    var battery = window.ShiJingMetrics.lowestBattery(sample.wirelessDevices);
     card.value.textContent = battery ? Math.round(battery.percent) + "%" : "—";
-    card.source.textContent = battery && typeof battery.name === "string" ? battery.name : "";
+    var deviceName = battery && typeof battery.name === "string" ? battery.name : "";
+    card.source.textContent = battery && battery.charging === true
+      ? (deviceName ? "充电中 · " + deviceName : "充电中") : deviceName;
     card.source.title = card.source.textContent;
   }
 
-  function render(open, enabled, sample) {
+  function render(open, enabled, sample, point) {
     if (!ui) return;
-    latestSample = sample;
+    latestPoint = point;
+    if (ui.foregroundStatus) {
+      var hint = "";
+      if (enabled && ui.foregroundSwitch.checked) {
+        hint = window.ShiJingMetrics.fpsTrackingHint(sample && sample.fpsTracking) || "准备采集前台应用帧率…";
+      }
+      if (ui.foregroundStatus.textContent !== hint) ui.foregroundStatus.textContent = hint;
+      ui.foregroundStatus.hidden = !hint;
+    }
     var showHome = clockDetails && enabled;
     ui.home.hidden = !showHome;
     ui.stage.classList.toggle("pc-home-detailed", showHome);
@@ -396,7 +382,7 @@
 
   function drawVisible() {
     if (ui.settingsCharts.root.hidden && ui.clockCharts.root.hidden) return;
-    var current = values(latestSample);
+    var current = latestPoint || window.ShiJingMetrics.values(null);
     var time = performance.now();
     var points = history.filter(function (point) { return point.time >= time - historyLength; });
     [ui.settingsCharts, ui.clockCharts].forEach(function (display) {
@@ -413,13 +399,13 @@
     var hasData = series.some(function (line) {
       return current[line.key] !== null || points.some(function (point) { return point.data[line.key] !== null; });
     });
-    chart.root.hidden = !hasData && !(chart.homeCard && series.length && latestSample);
+    chart.root.hidden = !hasData && !(chart.homeCard && series.length && latestPoint);
     chart.canvas.hidden = !hasData;
     if (chart.root.hidden) return;
     function format(value) {
       if (value === null) return "—";
       if (chart.unit === "percent") return Math.round(value) + "%";
-      return chart.unit === "fps" ? window.ShiJingPerformance.formatFps(value) : rate(value);
+      return chart.unit === "fps" ? window.ShiJingMetrics.formatFps(value) : rate(value);
     }
     var status = series.map(function (line) {
       var text = line.prefix + format(current[line.key]);
@@ -427,8 +413,10 @@
       return text;
     });
     if (chart.source) {
-      chart.source.textContent = current.fps === null ? "" : current.fpsSource;
-      chart.source.title = chart.source.textContent;
+      var trackingHint = window.ShiJingMetrics.fpsTrackingHint(current.fpsTracking);
+      var sourceText = current.fps === null ? "" : current.fpsSource;
+      chart.source.textContent = sourceText || trackingHint;
+      chart.source.title = sourceText && trackingHint ? sourceText + " · " + trackingHint : chart.source.textContent;
     }
     if (!hasData) return;
     chart.canvas.setAttribute("aria-label", chart.title + "最近 2 分钟。当前 " + status.join("，"));
@@ -482,7 +470,7 @@
         if (value === null) { previous = null; return; }
         var x = right - (right - left) * (now - point.time) / historyLength;
         var y = bottom - (bottom - top) * value / max;
-        var sameSource = chart.unit !== "fps" || (previous && previous.data.fpsSource === point.data.fpsSource);
+        var sameSource = chart.unit !== "fps" || (previous && previous.data.fpsSeries === point.data.fpsSeries);
         if (previous && sameSource && point.time - previous.time <= 8000) ctx.lineTo(x, y);
         else ctx.moveTo(x, y);
         previous = point;

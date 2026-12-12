@@ -3,6 +3,7 @@ param(
     [string]$SdkPath,
     [string]$PdfArchive,
     [string]$PresentMonPath,
+    [string]$BatteryHubPath,
     [ValidateSet('x64','x86')]
     [string]$Architecture = 'x64'
 )
@@ -101,6 +102,14 @@ if ($Architecture -eq 'x64') {
 $Output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
 $destination = [IO.Path]::GetDirectoryName($Output)
 [IO.Directory]::CreateDirectory($destination) | Out-Null
+if ($BatteryHubPath) {
+    $batteryHubReader = Join-Path $BatteryHubPath 'batteryhub-json.exe'
+    $batteryHubLicense = Join-Path $BatteryHubPath 'BatteryHub-LICENSE.txt'
+    $batteryHubSource = Join-Path $BatteryHubPath 'BatteryHub-Source.zip'
+    foreach ($dependency in @($batteryHubReader, $batteryHubLicense, $batteryHubSource)) {
+        if (!(Test-Path -LiteralPath $dependency -PathType Leaf)) { throw "BatteryHub 文件缺失：$dependency" }
+    }
+}
 $args = @('/nologo', '/target:winexe', "/platform:$Architecture", '/langversion:5', '/codepage:65001',
     '/optimize+', "/out:$Output", '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll',
     '/r:System.Windows.Forms.dll', '/r:System.Web.Extensions.dll', '/r:System.Security.dll',
@@ -132,6 +141,12 @@ Copy-Item -LiteralPath $license -Destination (Join-Path $destination 'WebView2-L
 Copy-Item -LiteralPath $notice -Destination (Join-Path $destination 'WebView2-NOTICE.txt') -Force
 if ($Architecture -eq 'x64') {
     Copy-Item -LiteralPath $presentMon,$presentMonLicense -Destination $destination -Force
+}
+if ($BatteryHubPath) {
+    $batteryHubNotices = Join-Path $destination 'third-party\BatteryHub'
+    $null = New-Item -ItemType Directory -Path $batteryHubNotices -Force
+    Copy-Item -LiteralPath $batteryHubReader -Destination $destination -Force
+    Copy-Item -LiteralPath $batteryHubLicense,$batteryHubSource -Destination $batteryHubNotices -Force
 }
 $sharedAssets = Join-Path $repository 'app\main\assets\www'
 $bundledAssets = Join-Path $destination 'www'

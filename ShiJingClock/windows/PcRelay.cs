@@ -238,8 +238,7 @@ namespace ShiJingClock.Windows
 
         internal static WifiIdentity Load()
         {
-            string data = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            return Load(Path.Combine(data, "ShiJingClock", "PhoneBoxWifi"), KeyName);
+            return Load(Path.Combine(AppStorage.Root, "PhoneBoxWifi"), KeyName);
         }
 
         internal static WifiIdentity Load(string folder, string keyName)

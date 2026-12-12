@@ -503,14 +503,22 @@ body.shiji-on .hero-meta {
   display: none !important;
 }
 
-.shiji-clock svg {
-  display: block;
+/* The grid slot stays in place. The shared dial moves within a clipped stage. */
+#shijiSvg {
+  display: none;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
+  pointer-events: none;
+  transform: translate(var(--shift-x), var(--shift-y));
+  transition: transform 1.2s ease;
 }
 
-.shiji-clock text {
+body.shiji-on #shijiSvg { display: block; }
+.shiji-hit { touch-action: manipulation; }
+#shijiSvg text {
   font-family: var(--ui-font);
   user-select: none;
 }
@@ -671,7 +679,7 @@ body.clock-flip .flip-clock {
   width: 100%;
 }
 
-.windows-desktop body.clock-flip .time-row {
+.windows-desktop body.clock-flip:not(.shiji-on) .time-row {
   container-type: inline-size;
   --flip-width-ratio: 3.8;
   --flip-size: min(calc(var(--time-size) * var(--font-scale)), calc((100cqw - 14px) / var(--flip-width-ratio)));
@@ -1847,9 +1855,17 @@ input[type="range"].hue-range::-webkit-slider-runnable-track {
 
 .about-hero p {
   margin: 5px 0 0;
-  color: rgba(255, 255, 255, 0.32);
-  font-size: 9px;
-  letter-spacing: 0.08em;
+  color: #9eb2c4;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.about-hero .design-credit {
+  color: var(--jade, #a7eed9);
+  margin-top: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: .035em;
 }
 
 .about-list {
@@ -1875,9 +1891,9 @@ input[type="range"].hue-range::-webkit-slider-runnable-track {
 
 .version {
   margin-top: 18px;
-  color: rgba(255, 255, 255, 0.17);
-  font-size: 8px;
-  letter-spacing: 0.12em;
+  color: #9eb2c4;
+  font-size: 12px;
+  letter-spacing: 0.045em;
 }
 
 /* ---------- modal ---------- */
@@ -2335,6 +2351,7 @@ body.minimal-mode .settings-btn {
 /* ---------- shiji watch face ---------- */
 
 body.shiji-on .hero {
+  width: 100%;
   align-self: center;
 }
 
@@ -2359,35 +2376,32 @@ body.minimal-mode .shiji-clock {
   }
 }
 
-/* 环绕双盘：铺满屏幕，弧段延伸到屏幕边缘 */
-body.shiji-on.shiji-orbit .hero {
-  transform: none;
-}
-
-body.shiji-on.shiji-orbit .shiji-clock {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  max-width: none;
-  aspect-ratio: auto;
-  z-index: 1;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-body.shiji-on.shiji-orbit .shiji-clock svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  transform: scale(var(--shiji-scale, 1));
-}
-
-body.shiji-on.shiji-orbit .topbar,
-body.shiji-on.shiji-orbit .todo-panel,
-body.shiji-on.shiji-orbit .footer {
+body.shiji-on .topbar,
+body.shiji-on .todo-panel,
+body.shiji-on .footer {
   position: relative;
   z-index: 2;
+}
+
+/* Give header text a local backdrop where orbit labels pass behind it. */
+body.shiji-on .date-block::before,
+body.shiji-on .weather-block::before {
+  content: "";
+  position: absolute;
+  inset: -62% -42%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse closest-side, rgba(6,15,30,.96) 0%, rgba(6,15,30,.88) 68%, transparent 100%);
+  opacity: 0;
+  transition: opacity .2s ease-out;
+}
+body.shiji-on.shiji-orbit .date-block::before,
+body.shiji-on.shiji-orbit .weather-block::before {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  body.shiji-on .date-block::before,
+  body.shiji-on .weather-block::before { transition: none; }
 }
 
 /* Schedule assistant and reminder controls */

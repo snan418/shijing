@@ -38,8 +38,7 @@ namespace ShiJingClock.Windows
         internal WebShellForm(string webAssets = null, string userDataFolder = null, string storageFolder = null)
         {
             assets = webAssets ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "www");
-            profile = userDataFolder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "ShiJingClock", "WebView2");
+            profile = userDataFolder ?? Path.Combine(AppStorage.Root, "WebView2");
             Text = "时静";
             StartPosition = FormStartPosition.CenterScreen;
             MinimumSize = new Size(360, 410);

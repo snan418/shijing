@@ -19,8 +19,7 @@ namespace ShiJingClock.Windows
         {
             get
             {
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "ShiJingClock", "platform-tools-37.0.3");
+                return Path.Combine(AppStorage.Root, "platform-tools-37.0.3");
             }
         }
 

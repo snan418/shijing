@@ -42,8 +42,7 @@ namespace ShiJingClock.Windows
                 catch (IOException) { BackupStatus("缺少教务课表导入文件，请重新解压 Windows 版。"); return; }
                 catch (UnauthorizedAccessException) { BackupStatus("无法读取教务课表导入文件。"); return; }
                 catch (DecoderFallbackException) { BackupStatus("课表导入组件文件已损坏。"); return; }
-                string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "ShiJingClock", "SchoolBrowser");
+                string profile = Path.Combine(AppStorage.Root, "SchoolBrowser");
                 school = new SchoolBrowser(profile, script, raw => callWeb("onSchoolCourseRows", json.Serialize(raw)));
                 school.FormClosed += (sender, args) => school = null;
                 school.Show(owner);

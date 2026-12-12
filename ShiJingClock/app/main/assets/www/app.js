@@ -1,114 +1,39 @@
 (function () {
   "use strict";
 
-  var STORE_KEY = "jingshi.settings.v1";
-  var IMAGE_KEY = "jingshi.background.image.v1";
-  var WEATHER_KEY = "jingshi.weather.v1";
-
-  var PRESETS = {
-    night: {
-      name: "夜幕",
-      css: "radial-gradient(125% 150% at 16% 0%, #2c487b 0%, #101c34 47%, #05070c 100%)"
-    },
-    aurora: {
-      name: "极光",
-      css: "radial-gradient(120% 150% at 20% 6%, #0f4744 0%, #0a2732 40%, #04090f 100%)"
-    },
-    dusk: {
-      name: "暮色",
-      css: "radial-gradient(125% 150% at 14% 0%, #63304f 0%, #2a1432 45%, #08060e 100%)"
-    },
-    ember: {
-      name: "余烬",
-      css: "radial-gradient(125% 150% at 20% 0%, #67331f 0%, #2a1511 45%, #080506 100%)"
-    },
-    forest: {
-      name: "深林",
-      css: "radial-gradient(125% 150% at 16% 0%, #1c4530 0%, #0b211b 45%, #04080a 100%)"
-    },
-    ink: {
-      name: "墨石",
-      css: "radial-gradient(125% 150% at 25% 0%, #353943 0%, #14171d 46%, #060708 100%)"
-    }
-  };
+  var preferences = window.ShiJingSettings;
+  var DEFAULTS = preferences.defaults;
+  var PRESETS = preferences.presets;
 
   var SWATCHES = [
     "#F6F1E4", "#FFFFFF", "#FFD79A", "#A9F5D7",
     "#A9D8FF", "#FFB3C7", "#CBB8FF", "#D6FF7A"
   ];
 
-  var SHIJI_COLORS = [
-    "#f4f1e9", "#52d6a0", "#e7b86d",
-    "#9bd7ff", "#ff9eb5", "#c4a7ff", "#ff5a5f"
-  ];
-
-  var DEFAULTS = {
-    background: { type: "preset", preset: "night" },
-    timeColor: "#F6F1E4",
-    overlay: 38,
-    clockScale: 100,
-    use24h: true,
-    showSeconds: true,
-    showLunar: true,
-    showWeather: true,
-    showTodos: true,
-    minimalMode: false,
-    orientation: "landscape",
-    clockStyle: "classic",
-    timeFont: "outfit",
-    shijiEnabled: false,
-    shijiSecondColor: "#52d6a0",
-    shijiMinuteColor: "#f4f1e9",
-    shijiAccentColor: "#ff5a5f",
-    shijiShowDigital: true,
-    shijiShowNumbers: true,
-    shijiShowSecondHand: true,
-    shijiVariant: "rings",
-    shijiSize: 100,
-    keepAwake: true,
-    burnIn: true,
-    brightness: 100,
-    autoBrightness: false,
-    pcMonitoring: false,
-    city: {
-      name: "北京",
-      lat: 39.9042,
-      lon: 116.4074,
-      admin1: "北京市",
-      source: "default"
-    },
-    todos: []
-  };
-
-  var settings = loadSettings();
-  var imageData = loadImageData();
-  var weather = null;
+  var store = preferences.open(toast);
+  var settings = store.settings;
+  var persistNow = store.save;
+  var persistSoon = store.scheduleSave;
+  var imageData = preferences.loadImage();
+  var dial, weather;
   var panelOpen = false;
   var activeTab = "look";
   var chromeVisible = true;
   var chromeTimer = null;
   var toastTimer = null;
   var clockTimer = null;
-  var burnTimer = null;
-  var saveTimer = null;
+  var foreground = true;
+  var active = false;
   var lastDateKey = "";
   var lastHour = -1;
   var lastMinute = -1;
   var lastFlipKey = "";
   var flipCards = [];
-  var shijiTimer = null;
-  var shijiParts = null;
-  var shijiTransition = null;
   var editingTaskId = null;
   var aiRequest = 0;
   var reviewedDraftButton = null;
   var confirmAction = null;
   var deleteArmTimer = null;
-  var weatherRequestId = 0;
-  var placeRequestId = 0;
-  var locatingPlace = null;
-  var lastWeatherFetch = 0;
-
   var $ = function (selector) {
     return document.querySelector(selector);
   };
@@ -123,111 +48,12 @@
     return Math.min(max, Math.max(min, n));
   }
 
-  function loadSettings() {
-    var raw = {};
-    try {
-      raw = JSON.parse(localStorage.getItem(STORE_KEY) || "{}") || {};
-    } catch (e) {
-      raw = {};
-    }
-    var merged = {};
-    Object.keys(DEFAULTS).forEach(function (key) {
-      merged[key] = raw[key] === undefined ? DEFAULTS[key] : raw[key];
-    });
-    merged.background = Object.assign({}, DEFAULTS.background, raw.background || {});
-    merged.city = Object.assign({}, DEFAULTS.city, raw.city || {});
-    merged.todos = Array.isArray(raw.todos) ? raw.todos.filter(isValidTodo) : [];
-
-    if (!PRESETS[merged.background.preset]) {
-      merged.background.preset = "night";
-    }
-    if (!/^#[0-9a-fA-F]{6}$/.test(String(merged.timeColor))) {
-      merged.timeColor = DEFAULTS.timeColor;
-    }
-    merged.overlay = clamp(Number(merged.overlay) || 0, 0, 85);
-    merged.clockScale = clamp(Number(merged.clockScale) || 100, 80, 120);
-    merged.brightness = clamp(Number(merged.brightness) || 100, 10, 100);
-    merged.autoBrightness = !!merged.autoBrightness;
-    merged.pcMonitoring = merged.pcMonitoring === true;
-    merged.use24h = !!merged.use24h;
-    merged.showSeconds = !!merged.showSeconds;
-    merged.showLunar = !!merged.showLunar;
-    merged.showWeather = !!merged.showWeather;
-    merged.showTodos = !!merged.showTodos;
-    merged.minimalMode = !!merged.minimalMode;
-    merged.keepAwake = !!merged.keepAwake;
-    merged.burnIn = !!merged.burnIn;
-    if (["landscape", "portrait", "auto"].indexOf(merged.orientation) < 0) {
-      merged.orientation = "landscape";
-    }
-    if (["classic", "flip", "outline"].indexOf(merged.clockStyle) < 0) {
-      merged.clockStyle = "classic";
-    }
-    if (["outfit", "mono", "serif"].indexOf(merged.timeFont) < 0) {
-      merged.timeFont = "outfit";
-    }
-    merged.shijiEnabled = !!merged.shijiEnabled;
-    merged.shijiShowDigital = !!merged.shijiShowDigital;
-    merged.shijiShowNumbers = !!merged.shijiShowNumbers;
-    merged.shijiShowSecondHand = !!merged.shijiShowSecondHand;
-    if (["rings", "orbit"].indexOf(merged.shijiVariant) < 0) {
-      merged.shijiVariant = "rings";
-    }
-    merged.shijiSize = clamp(Number(merged.shijiSize) || 100, 75, 115);
-    ["shijiSecondColor", "shijiMinuteColor", "shijiAccentColor"].forEach(function (key) {
-      if (!/^#[0-9a-fA-F]{6}$/.test(String(merged[key]))) {
-        merged[key] = DEFAULTS[key];
-      }
-    });
-    return merged;
-  }
-
-  function isValidTodo(item) {
-    return item && typeof item === "object" &&
-      typeof item.id === "string" &&
-      typeof item.title === "string" &&
-      typeof item.due === "number" &&
-      isFinite(item.due);
-  }
-
-  function loadImageData() {
-    try {
-      return localStorage.getItem(IMAGE_KEY) || "";
-    } catch (e) {
-      return "";
-    }
-  }
-
-  function persistNow() {
-    clearTimeout(saveTimer);
-    saveTimer = null;
-    try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(settings));
-    } catch (e) {
-      toast("保存失败：本地存储空间不足");
-    }
-  }
-
-  function persistSoon() {
-    if (saveTimer) {
-      clearTimeout(saveTimer);
-    }
-    saveTimer = setTimeout(function () {
-      saveTimer = null;
-      try {
-        localStorage.setItem(STORE_KEY, JSON.stringify(settings));
-      } catch (e) {
-        toast("保存失败：本地存储空间不足");
-      }
-    }, 120);
-  }
-
   function cacheElements() {
     [
       "bgLayer", "bgTint", "clockStage", "weekday", "dateText", "lunarRow",
       "lunarText", "festivalChip", "yearGz", "weatherBlock", "weatherIcon",
       "weatherTemp", "weatherDesc", "weatherCity", "weatherRange", "timeText",
-      "secondsWrap", "secondsText", "ampm", "greeting", "todoPanel", "todoCount",
+      "secondsWrap", "secondsText", "secondArc", "ampm", "greeting", "todoPanel", "todoCount",
       "todoList", "todoEmpty", "todoAddBtn", "footerHint", "settingsBtn", "scrim",
       "panel", "closeBtn", "panelBody", "bgGrid", "bgFile", "overlayRange",
       "overlayVal", "removeBgBtn", "colorSwatches", "hueRange", "hueVal",
@@ -253,6 +79,8 @@
 
   function init() {
     cacheElements();
+    dial = window.createShiJingDial(els, store, toast);
+    weather = window.createShiJingWeather(els, store, toast);
     renderPresets();
     renderSwatches();
     bindEvents();
@@ -262,23 +90,10 @@
     window.ShiJingPomodoro.init(function () { openPanel("pomodoro"); }, toast);
     document.getElementById("courseShortcut").addEventListener("click", function () { openPanel("courses"); });
     applyAll();
-    if (settings.city.source === "geo" && settings.city.name === "当前位置") {
-      resolveWeatherPlace(settings.city);
-    }
-    startClock();
-    renderTodos();
     renderSchedule();
-    renderCity();
-    loadWeatherCache();
-    fetchWeather(false);
-    updateBurnIn();
+    syncActivity();
     showChrome(4600);
     syncColorControls(settings.timeColor);
-    if (window.Android && window.Android.keepAwake) {
-      try {
-        window.Android.keepAwake(settings.keepAwake);
-      } catch (e) { /* noop */ }
-    }
   }
 
   /* ---------- apply settings ---------- */
@@ -297,7 +112,7 @@
     els.ampm.classList.toggle("hidden", settings.use24h);
     syncSeconds();
     els.lunarRow.classList.toggle("hidden", !settings.showLunar);
-    els.weatherBlock.classList.toggle("off", !settings.showWeather);
+    weather.sync();
     els.todoPanel.classList.toggle("off", !settings.showTodos);
     els.clockStage.classList.toggle("no-todos", !settings.showTodos);
     syncSwitches();
@@ -305,19 +120,22 @@
     syncFormat();
     applyClockStyle();
     applyTimeFont();
-    applyShiji();
+    dial.apply();
     applyMinimalMode();
     applyOrientation();
-    renderTodos();
-    renderCity();
     applyBrightness();
     updateBurnIn();
-    tick(true);
   }
 
   function syncSeconds() {
     els.secondsWrap.classList.toggle("hidden", !settings.showSeconds);
-    applyShijiOptions();
+    els.secondsWrap.parentElement.parentElement.classList.toggle("no-seconds", !settings.showSeconds);
+    if (active) {
+      clearTimeout(clockTimer);
+      tick(true);
+      scheduleTick();
+    }
+    dial.syncOptions();
   }
 
   function syncSwitches() {
@@ -365,382 +183,6 @@
     els.fontSeg.querySelectorAll("button").forEach(function (button) {
       button.classList.toggle("active", button.getAttribute("data-font") === settings.timeFont);
     });
-  }
-
-  function applyShiji() {
-    document.body.classList.toggle("shiji-on", !!settings.shijiEnabled);
-    document.body.classList.toggle("shiji-orbit", settings.shijiVariant === "orbit");
-    document.documentElement.style.setProperty("--shiji-second-color", settings.shijiSecondColor);
-    document.documentElement.style.setProperty("--shiji-minute-color", settings.shijiMinuteColor);
-    document.documentElement.style.setProperty("--shiji-accent-color", settings.shijiAccentColor);
-    document.documentElement.style.setProperty("--shiji-scale", String(settings.shijiSize / 100));
-    if (els.shijiSizeRange) {
-      els.shijiSizeRange.value = String(settings.shijiSize);
-      els.shijiSizeVal.textContent = settings.shijiSize + "%";
-    }
-    renderShijiSwatches();
-    syncShijiStyle();
-    if (settings.shijiEnabled) {
-      buildShiji();
-      applyShijiOptions();
-      updateShiji(new Date());
-      startShiji();
-    } else {
-      stopShiji();
-    }
-  }
-
-  function applyShijiOptions() {
-    if (!shijiParts) {
-      return;
-    }
-    shijiParts.digital.style.display = settings.shijiShowDigital ? "" : "none";
-    shijiParts.secondHand.style.display = settings.showSeconds && settings.shijiShowSecondHand ? "" : "none";
-    shijiParts.secondRing.style.display = settings.showSeconds ? "" : "none";
-    shijiParts.numbers.forEach(function (group) {
-      group.style.display = settings.shijiShowNumbers ? "" : "none";
-    });
-  }
-
-  function renderShijiSwatches() {
-    var definitions = [
-      [els.shijiSecondSwatches, "shijiSecondColor"],
-      [els.shijiMinuteSwatches, "shijiMinuteColor"],
-      [els.shijiAccentSwatches, "shijiAccentColor"]
-    ];
-    definitions.forEach(function (definition) {
-      var container = definition[0];
-      var key = definition[1];
-      if (!container) {
-        return;
-      }
-      container.innerHTML = "";
-      SHIJI_COLORS.forEach(function (color) {
-        var button = document.createElement("button");
-        button.type = "button";
-        button.className = "swatch";
-        button.style.background = color;
-        button.title = color;
-        button.setAttribute("aria-label", "颜色 " + color);
-        if (String(settings[key]).toLowerCase() === color) {
-          button.classList.add("active");
-        }
-        button.addEventListener("click", function () {
-          settings[key] = color;
-          document.documentElement.style.setProperty(
-            key === "shijiSecondColor" ? "--shiji-second-color" :
-              (key === "shijiMinuteColor" ? "--shiji-minute-color" : "--shiji-accent-color"),
-            color
-          );
-          renderShijiSwatches();
-          persistSoon();
-        });
-        container.appendChild(button);
-      });
-    });
-  }
-
-  function syncShijiStyle() {
-    if (!els.shijiStyleSeg) {
-      return;
-    }
-    els.shijiStyleSeg.querySelectorAll("button").forEach(function (button) {
-      button.classList.toggle(
-        "active",
-        button.getAttribute("data-shiji-variant") === settings.shijiVariant
-      );
-    });
-  }
-
-  function applyShijiVariant(animate) {
-    if (shijiTransition) {
-      shijiTransition.cancel();
-      shijiTransition = null;
-    }
-    if (!animate || !settings.shijiEnabled || !shijiParts || !els.shijiSvg.animate ||
-        (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
-      renderShijiVariant();
-      return;
-    }
-    var svg = els.shijiSvg;
-    var outgoing = svg.animate([{opacity: 1}, {opacity: 0.18}],
-      {duration: 105, easing: "ease-in", fill: "forwards"});
-    shijiTransition = outgoing;
-    outgoing.onfinish = function () {
-      if (shijiTransition !== outgoing) { return; }
-      renderShijiVariant();
-      outgoing.cancel();
-      var incoming = svg.animate([{opacity: 0.18}, {opacity: 1}],
-        {duration: 250, easing: "cubic-bezier(.2,.7,.25,1)"});
-      shijiTransition = incoming;
-      incoming.onfinish = function () {
-        if (shijiTransition === incoming) { shijiTransition = null; }
-      };
-    };
-  }
-
-  function renderShijiVariant() {
-    document.body.classList.toggle("shiji-orbit", settings.shijiVariant === "orbit");
-    shijiParts = null;
-    els.shijiSvg.innerHTML = "";
-    syncShijiStyle();
-    if (settings.shijiEnabled) {
-      buildShiji();
-      applyShijiOptions();
-      updateShiji(new Date());
-    }
-  }
-
-  function toggleShijiVariant() {
-    settings.shijiVariant = settings.shijiVariant === "orbit" ? "rings" : "orbit";
-    applyShijiVariant(true);
-    persistNow();
-    toast(settings.shijiVariant === "orbit" ? "时迹：环绕双盘" : "时迹：同心双环");
-  }
-
-  function buildShiji() {
-    var variant = settings.shijiVariant === "orbit" ? "orbit" : "rings";
-    if (shijiParts && shijiParts.variant === variant) {
-      return;
-    }
-    var NS = "http://www.w3.org/2000/svg";
-    var svg = els.shijiSvg;
-    svg.innerHTML = "";
-    svg.setAttribute("viewBox", variant === "orbit" ? "-80 -80 560 560" : "0 0 400 400");
-    svg.setAttribute(
-      "preserveAspectRatio",
-      "xMidYMid meet"
-    );
-    shijiParts = null;
-    var center = 200;
-    var orbit = variant === "orbit";
-    var minuteTip = orbit ? 136 : 113;
-    var secondTip = orbit ? 172 : 161;
-
-    function node(tag, attrs) {
-      var element = document.createElementNS(NS, tag);
-      Object.keys(attrs || {}).forEach(function (key) {
-        element.setAttribute(key, attrs[key]);
-      });
-      return element;
-    }
-
-    function scale(radius, labelRadius, color, fontSize, interval) {
-      var group = node("g");
-      var marks = node("path", {
-        "class": "shiji-" + color + "-marks",
-        "stroke-width": orbit ? 1.25 : 0.85,
-        opacity: 0.58
-      });
-      var majorMarks = node("path", {
-        "class": "shiji-" + color + "-marks",
-        "stroke-width": orbit ? 2.4 : 1.55
-      });
-      var numbers = node("g", {"class": "shiji-" + color + "-nums"});
-      var minorPath = [];
-      var majorPath = [];
-      var subdivisions = orbit ? 5 : 1;
-
-      for (var i = 0; i < 60 * subdivisions; i++) {
-        var angle = i * 6 / subdivisions;
-        var radians = (angle - 90) * Math.PI / 180;
-        var x = Math.cos(radians);
-        var y = Math.sin(radians);
-        var major = i % (interval * subdivisions) === 0;
-        var length = major ? (orbit ? 14 : 10) : (orbit ? 8 : 4);
-        (major ? majorPath : minorPath).push(
-          "M" + (x * radius).toFixed(2) + " " + (y * radius).toFixed(2) +
-          "L" + (x * (radius - length)).toFixed(2) + " " + (y * (radius - length)).toFixed(2)
-        );
-        if (major) {
-          var labelX = x * labelRadius;
-          var labelY = y * labelRadius;
-          var text = node("text", {
-            x: labelX,
-            y: labelY,
-            "text-anchor": "middle",
-            "dominant-baseline": "middle",
-            "font-size": fontSize,
-            "font-weight": orbit ? 650 : 450,
-            transform: "rotate(" + angle + " " + labelX + " " + labelY + ")"
-          });
-          text.textContent = String((60 - i / subdivisions) % 60);
-          numbers.appendChild(text);
-        }
-      }
-      marks.setAttribute("d", minorPath.join(""));
-      majorMarks.setAttribute("d", majorPath.join(""));
-      group.appendChild(marks);
-      group.appendChild(majorMarks);
-      group.appendChild(numbers);
-      return { group: group, numbers: numbers };
-    }
-
-    function centralDial() {
-      var dial = node("g");
-      dial.appendChild(node("circle", {
-        cx: center, cy: center, r: 86,
-        fill: "rgba(8,11,16,.72)",
-        stroke: "rgba(255,255,255,.18)",
-        "stroke-width": 1.2
-      }));
-      for (var h = 0; h < 60; h++) {
-        var hourAngle = h * 6;
-        var hRad = (hourAngle - 90) * Math.PI / 180;
-        dial.appendChild(node("line", {
-          x1: center + Math.cos(hRad) * 80,
-          y1: center + Math.sin(hRad) * 80,
-          x2: center + Math.cos(hRad) * (h % 5 === 0 ? 72 : 77),
-          y2: center + Math.sin(hRad) * (h % 5 === 0 ? 72 : 77),
-          stroke: "rgba(255,255,255,.7)",
-          "stroke-width": h % 5 === 0 ? 1.7 : 0.8,
-          "stroke-linecap": "round"
-        }));
-      }
-      [[12, 0], [3, 90], [6, 180], [9, 270]].forEach(function (item) {
-        var a = (item[1] - 90) * Math.PI / 180;
-        var label = node("text", {
-          x: center + Math.cos(a) * 62,
-          y: center + Math.sin(a) * 62,
-          "text-anchor": "middle",
-          "dominant-baseline": "middle",
-          "font-size": 19,
-          fill: "rgba(244,241,233,.92)"
-        });
-        label.textContent = String(item[0]);
-        dial.appendChild(label);
-      });
-
-      var hourHand = node("line", {
-        x1: center, y1: center, x2: center, y2: center - 54,
-        stroke: "#f4f1e9", "stroke-width": 7, "stroke-linecap": "round"
-      });
-      var minuteHand = node("line", {
-        x1: center, y1: center, x2: center, y2: center - minuteTip,
-        stroke: "#f4f1e9", "stroke-width": 3.6, "stroke-linecap": "round"
-      });
-      var secondHand = node("line", {
-        x1: center, y1: center + 22, x2: center, y2: center - secondTip,
-        "stroke-width": 2.5, "stroke-linecap": "round"
-      });
-      secondHand.setAttribute("class", "shiji-accent");
-      var centerDot = node("circle", {
-        cx: center, cy: center, r: 3.2
-      });
-      centerDot.setAttribute("class", "shiji-accent");
-      dial.appendChild(hourHand);
-      dial.appendChild(minuteHand);
-      dial.appendChild(secondHand);
-      dial.appendChild(centerDot);
-
-      var digital = node("text", {
-        x: center, y: center + 20,
-        "text-anchor": "middle",
-        "dominant-baseline": "middle",
-        "font-size": 13,
-        fill: "rgba(244,241,233,.88)",
-        "letter-spacing": "0.08em"
-      });
-      dial.appendChild(digital);
-
-      var hit = node("circle", {
-        cx: center, cy: center, r: 86,
-        fill: "transparent",
-        "pointer-events": "all",
-        style: "cursor:pointer",
-        "aria-label": "切换时迹样式",
-        "class": "shiji-hit"
-      });
-      dial.appendChild(hit);
-      return {
-        group: dial,
-        hourHand: hourHand,
-        minuteHand: minuteHand,
-        secondHand: secondHand,
-        digital: digital,
-        hit: hit
-      };
-    }
-
-    var minuteRadius = orbit ? 760 : 113;
-    var secondRadius = orbit ? 850 : 161;
-    var minuteRing = scale(minuteRadius, minuteRadius - (orbit ? 25 : 19),
-      "minute", orbit ? 24 : 11, orbit ? 1 : 5);
-    var secondRing = scale(secondRadius, secondRadius - (orbit ? 26 : 20),
-      "second", orbit ? 25 : 15, orbit ? 1 : 5);
-    svg.appendChild(minuteRing.group);
-    svg.appendChild(secondRing.group);
-
-    var dial = centralDial();
-    svg.appendChild(dial.group);
-    dial.hit.addEventListener("click", function (event) {
-      event.stopPropagation();
-      toggleShijiVariant();
-    });
-
-    shijiParts = {
-      variant: variant,
-      minuteRing: minuteRing.group,
-      minuteOffset: orbit ? minuteRadius - minuteTip : 0,
-      secondRing: secondRing.group,
-      secondOffset: orbit ? secondRadius - secondTip : 0,
-      numbers: [minuteRing.numbers, secondRing.numbers],
-      hourHand: dial.hourHand,
-      minuteHand: dial.minuteHand,
-      secondHand: dial.secondHand,
-      digital: dial.digital
-    };
-    applyShijiOptions();
-  }
-
-  function updateShiji(now) {
-    if (!shijiParts) {
-      return;
-    }
-    var h = now.getHours();
-    var m = now.getMinutes();
-    var s = now.getSeconds() + now.getMilliseconds() / 1000;
-    var displayHour = settings.use24h ? h : (h % 12 || 12);
-    var hourAngle = ((h % 12) + m / 60 + s / 3600) * 30;
-    var minuteAngle = (m + s / 60) * 6;
-    var secondAngle = s * 6;
-    function moveScale(group, angle, offset) {
-      var radians = angle * Math.PI / 180;
-      // Place the wheel center behind the hand so its near rim meets the tip.
-      var x = 200 - Math.sin(radians) * offset;
-      var y = 200 + Math.cos(radians) * offset;
-      // The descending scale sweeps past the hand at one unit per time step.
-      group.setAttribute("transform", "translate(" + x + " " + y + ") rotate(" + (2 * angle) + ")");
-    }
-    moveScale(shijiParts.minuteRing, minuteAngle, shijiParts.minuteOffset);
-    moveScale(shijiParts.secondRing, secondAngle, shijiParts.secondOffset);
-    shijiParts.hourHand.setAttribute("transform", "rotate(" + hourAngle + " 200 200)");
-    shijiParts.minuteHand.setAttribute("transform", "rotate(" + minuteAngle + " 200 200)");
-    shijiParts.secondHand.setAttribute("transform", "rotate(" + secondAngle + " 200 200)");
-    var digitalTime = displayHour + ":" + pad2(m);
-    if (shijiParts.digital.textContent !== digitalTime) {
-      shijiParts.digital.textContent = digitalTime;
-    }
-  }
-
-  function startShiji() {
-    stopShiji();
-    var lastFrame = -Infinity;
-    function frame(timestamp) {
-      if (timestamp - lastFrame >= 30) {
-        updateShiji(new Date());
-        lastFrame = timestamp;
-      }
-      shijiTimer = requestAnimationFrame(frame);
-    }
-    shijiTimer = requestAnimationFrame(frame);
-  }
-
-  function stopShiji() {
-    if (shijiTimer !== null) {
-      cancelAnimationFrame(shijiTimer);
-      shijiTimer = null;
-    }
   }
 
   function applyMinimalMode() {
@@ -816,6 +258,7 @@
 
   function applyBackground() {
     var bg = settings.background || {};
+    els.bgLayer.dataset.preset = bg.type === "image" && imageData ? "custom" : bg.preset || "night";
     if (bg.type === "image" && imageData) {
       els.bgLayer.style.backgroundImage = 'url("' + imageData + '")';
       els.bgLayer.classList.add("has-image");
@@ -1014,16 +457,29 @@
 
   /* ---------- clock ---------- */
 
-  function startClock() {
-    if (clockTimer) {
+  function syncActivity() {
+    var next = foreground && !document.hidden;
+    if (next === active) { return; }
+    active = next;
+    dial.setActive(active);
+    weather.setActive(active);
+    if (!active) {
       clearTimeout(clockTimer);
+      clockTimer = null;
+      persistNow();
+      return;
     }
     tick(true);
     scheduleTick();
+    if (window.Android && window.Android.keepAwake) {
+      try { window.Android.keepAwake(settings.keepAwake); } catch (e) { /* noop */ }
+    }
   }
 
   function scheduleTick() {
-    var delay = 1000 - (Date.now() % 1000) + 24;
+    if (!active) { return; }
+    var step = settings.showSeconds ? 1000 : 60000;
+    var delay = step - Date.now() % step + 24;
     clockTimer = setTimeout(function () {
       tick(false);
       scheduleTick();
@@ -1045,13 +501,15 @@
     if (settings.clockStyle === "flip") {
       var flipKey = pad2(displayHour) + pad2(m);
       var animateFlip = !force && lastFlipKey !== "" && lastFlipKey !== flipKey;
-      updateFlipTime(displayHour, m, animateFlip);
+      if (force || lastFlipKey !== flipKey) { updateFlipTime(displayHour, m, animateFlip); }
       lastFlipKey = flipKey;
     } else if (els.timeText.textContent !== newTime) {
       els.timeText.textContent = newTime;
     }
     var newSec = pad2(s);
-    if (els.secondsText.textContent !== newSec) {
+    if (settings.showSeconds && els.secondsText.textContent !== newSec) {
+      els.secondArc.classList.toggle("reset", force || s === 0);
+      els.secondArc.setAttribute("stroke-dashoffset", (289.03 * (1 - s / 60)).toFixed(2));
       els.secondsText.textContent = newSec;
     }
 
@@ -1074,6 +532,10 @@
 
     var minuteKey = h * 60 + m;
     if (force || minuteKey !== lastMinute) {
+      if (minuteKey !== lastMinute && active) {
+        if (settings.burnIn) { applyDrift(); }
+        weather.refresh(false);
+      }
       lastMinute = minuteKey;
       renderTodos();
     }
@@ -1087,7 +549,7 @@
     if (!settings.showLunar) {
       return;
     }
-    var lunar = getLunarInfo(now);
+    var lunar = window.ShiJingCalendar.lunarInfo(now);
     if (!lunar) {
       els.lunarRow.classList.add("hidden");
       return;
@@ -1123,187 +585,6 @@
       return "晚上好，享受夜色";
     }
     return "夜深了，早些休息";
-  }
-
-  /* ---------- lunar ---------- */
-
-  function chineseDayName(day) {
-    var digits = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
-    if (day <= 0 || day > 30) {
-      return "";
-    }
-    if (day <= 10) {
-      return day === 10 ? "初十" : "初" + digits[day];
-    }
-    if (day < 20) {
-      return "十" + digits[day - 10];
-    }
-    if (day === 20) {
-      return "二十";
-    }
-    if (day < 30) {
-      return "廿" + digits[day - 20];
-    }
-    return "三十";
-  }
-
-  function chineseMonthName(month, isLeap) {
-    var names = ["", "正", "二", "三", "四", "五", "六", "七", "八", "九", "十", "冬", "腊"];
-    var name = month >= 1 && month <= 12 ? names[month] + "月" : "";
-    return (isLeap ? "闰" : "") + name;
-  }
-
-  function parseMonthNumber(name) {
-    var clean = String(name || "").replace(/^闰/, "");
-    var map = {
-      "正月": 1, "一月": 1,
-      "二月": 2, "三月": 3, "四月": 4, "五月": 5, "六月": 6,
-      "七月": 7, "八月": 8, "九月": 9, "十月": 10,
-      "冬月": 11, "十一月": 11, "腊月": 12, "十二月": 12
-    };
-    if (map[clean]) {
-      return map[clean];
-    }
-    var match = clean.match(/[0-9]+/);
-    return match ? Number(match[0]) : 0;
-  }
-
-  function parseDayNumber(value) {
-    if (typeof value === "number") {
-      return value;
-    }
-    var text = String(value || "");
-    if (/^\d+$/.test(text)) {
-      return Number(text);
-    }
-    var map = {
-      "初一": 1, "初二": 2, "初三": 3, "初四": 4, "初五": 5,
-      "初六": 6, "初七": 7, "初八": 8, "初九": 9, "初十": 10,
-      "十一": 11, "十二": 12, "十三": 13, "十四": 14, "十五": 15,
-      "十六": 16, "十七": 17, "十八": 18, "十九": 19, "二十": 20,
-      "廿一": 21, "廿二": 22, "廿三": 23, "廿四": 24, "廿五": 25,
-      "廿六": 26, "廿七": 27, "廿八": 28, "廿九": 29, "三十": 30
-    };
-    return map[text] || 0;
-  }
-
-  function ganzhiForYear(year) {
-    var stems = "甲乙丙丁戊己庚辛壬癸";
-    var branches = "子丑寅卯辰巳午未申酉戌亥";
-    var zodiacs = "鼠牛虎兔龙蛇马羊猴鸡狗猪";
-    var stem = stems[((year - 4) % 10 + 10) % 10];
-    var branch = branches[((year - 4) % 12 + 12) % 12];
-    var zodiac = zodiacs[((year - 4) % 12 + 12) % 12];
-    return { name: stem + branch, zodiac: zodiac };
-  }
-
-  function lunarFestival(month, day, date) {
-    if (month === 1 && day === 1) { return "春节"; }
-    if (month === 1 && day === 15) { return "元宵"; }
-    if (month === 5 && day === 5) { return "端午"; }
-    if (month === 7 && day === 7) { return "七夕"; }
-    if (month === 8 && day === 15) { return "中秋"; }
-    if (month === 9 && day === 9) { return "重阳"; }
-    if (month === 12 && day === 8) { return "腊八"; }
-    if (month === 12 && day >= 29) {
-      var next = new Date(date.getTime() + 86400000);
-      var nextLunar = getLunarInfo(next);
-      if (nextLunar && nextLunar.month === 1 && nextLunar.day === 1) {
-        return "除夕";
-      }
-    }
-    return "";
-  }
-
-  function getLunarInfo(date) {
-    var result = null;
-
-    try {
-      if (window.Intl && Intl.DateTimeFormat) {
-        var formatter = new Intl.DateTimeFormat("zh-CN-u-ca-chinese", {
-          year: "numeric",
-          month: "long",
-          day: "numeric"
-        });
-        var parts = formatter.formatToParts(date);
-        var monthName = "";
-        var dayValue = "";
-        var yearName = "";
-        parts.forEach(function (part) {
-          if (part.type === "month") { monthName = part.value; }
-          if (part.type === "day") { dayValue = part.value; }
-          if (part.type === "yearName") { yearName = part.value; }
-        });
-        var day = parseDayNumber(dayValue);
-        var month = parseMonthNumber(monthName);
-        if (month && day) {
-          result = {
-            month: month,
-            day: day,
-            isLeap: String(monthName).indexOf("闰") === 0,
-            monthName: monthName,
-            dayName: chineseDayName(day),
-            yearName: yearName
-          };
-        }
-      }
-    } catch (e) {
-      result = null;
-    }
-
-    if (!result && window.JingshiLunar && window.JingshiLunar.solarToLunar) {
-      var lunar = window.JingshiLunar.solarToLunar(
-        date.getFullYear(),
-        date.getMonth() + 1,
-        date.getDate()
-      );
-      if (lunar) {
-        result = {
-          month: lunar.month,
-          day: lunar.day,
-          isLeap: lunar.isLeap,
-          monthName: chineseMonthName(lunar.month, lunar.isLeap),
-          dayName: chineseDayName(lunar.day),
-          yearName: ""
-        };
-      }
-    }
-
-    if (!result) {
-      return null;
-    }
-
-    if (!result.yearName) {
-      result.yearName = "";
-    }
-    if (!result.monthName) {
-      result.monthName = chineseMonthName(result.month, result.isLeap);
-    }
-    if (!result.dayName) {
-      result.dayName = chineseDayName(result.day);
-    }
-    if (!result.yearName) {
-      var lunarYear = date.getFullYear();
-      var fallback = window.JingshiLunar && window.JingshiLunar.solarToLunar(
-        date.getFullYear(), date.getMonth() + 1, date.getDate()
-      );
-      if (fallback) {
-        lunarYear = fallback.year;
-      }
-      gz = ganzhiForYear(lunarYear);
-      result.yearName = gz.name;
-      result.zodiac = gz.zodiac;
-    } else {
-      var branch = result.yearName.charAt(1);
-      var branchIndex = "子丑寅卯辰巳午未申酉戌亥".indexOf(branch);
-      result.zodiac = branchIndex >= 0 ? "鼠牛虎兔龙蛇马羊猴鸡狗猪".charAt(branchIndex) : "";
-    }
-    if (!result.isLeap) {
-      result.festival = lunarFestival(result.month, result.day, date);
-    } else {
-      result.festival = "";
-    }
-    return result;
   }
 
   /* ---------- todos ---------- */
@@ -1953,7 +1234,6 @@
             Object.assign(settings, changes);
             applyAll();
             if (window.Android && window.Android.keepAwake) { window.Android.keepAwake(settings.keepAwake); }
-            if (settings.showWeather) { fetchWeather(false); }
             persistNow();
             applySettings.textContent = "已应用设置";
             applySettings.disabled = true;
@@ -2006,7 +1286,7 @@
     hideChrome();
     setTimeout(function () {
       try {
-        els.closeBtn.focus({ preventScroll: true });
+        if (panelOpen && !els.panel.contains(document.activeElement)) els.closeBtn.focus({ preventScroll: true });
       } catch (e) {
         try { els.closeBtn.focus(); } catch (ignored) { /* noop */ }
       }
@@ -2037,6 +1317,7 @@
       page.classList.toggle("active", page.getAttribute("data-page") === name);
     });
     els.panelBody.scrollTop = 0;
+    window.ShiJingUI.sync(true);
     if (name === "schedule") {
       renderSchedule();
     } else if (name === "courses") {
@@ -2076,17 +1357,12 @@
   /* ---------- burn-in ---------- */
 
   function updateBurnIn() {
-    if (burnTimer) {
-      clearInterval(burnTimer);
-      burnTimer = null;
-    }
     if (!settings.burnIn) {
       document.documentElement.style.setProperty("--shift-x", "0px");
       document.documentElement.style.setProperty("--shift-y", "0px");
       return;
     }
     applyDrift();
-    burnTimer = setInterval(applyDrift, 60000);
   }
 
   function applyDrift() {
@@ -2095,350 +1371,6 @@
     var y = ((n * 3) % 5) - 2;
     document.documentElement.style.setProperty("--shift-x", x + "px");
     document.documentElement.style.setProperty("--shift-y", y + "px");
-  }
-
-  /* ---------- weather ---------- */
-
-  function cityKey(city) {
-    return Number(city.lat).toFixed(3) + "," + Number(city.lon).toFixed(3);
-  }
-
-  function weatherPlaceLabel(city) {
-    var name = city.name || "未设置";
-    var region = city.source === "default" ? "" : city.admin1 || "";
-    return region && name.indexOf(region) < 0 && region.indexOf(name) < 0
-      ? region + " · " + name : name;
-  }
-
-  function resolveWeatherPlace(city, freshLocation) {
-    if (window.ShiJingWindows && typeof window.resolveDesktopWeatherPlace === "function") {
-      if (!freshLocation) { return; }
-      locatingPlace = city;
-      window.resolveDesktopWeatherPlace(++placeRequestId, city.lat, city.lon);
-      return;
-    }
-    if (!window.Android || !window.Android.resolveWeatherPlace) { return; }
-    locatingPlace = city;
-    window.Android.resolveWeatherPlace(++placeRequestId, city.lat, city.lon);
-  }
-
-  window.onWeatherPlace = function (id, name, cityName) {
-    if (id !== placeRequestId || settings.city !== locatingPlace) { return; }
-    locatingPlace = null;
-    if (!name) {
-      if (window.ShiJingWindows) { toast("暂未查到地名，可在天气设置中搜索城市或区县"); }
-      return;
-    }
-    settings.city.name = name;
-    settings.city.admin1 = cityName || "";
-    persistNow();
-    renderCity();
-  };
-
-  function renderCity() {
-    var city = settings.city || DEFAULTS.city;
-    els.cityName.textContent = city.name || "未设置";
-    els.weatherCity.textContent = weatherPlaceLabel(city);
-    els.weatherCity.title = weatherPlaceLabel(city);
-    var source = city.source === "geo" ? "已定位" : (city.source === "search" ? "已选择" : "默认城市");
-    var region = city.admin1 && city.admin1 !== city.name ? city.admin1 : "";
-    els.citySub.textContent = [region, source].filter(Boolean).join(" · ");
-  }
-
-  function loadWeatherCache() {
-    try {
-      var cached = JSON.parse(localStorage.getItem(WEATHER_KEY) || "null");
-      if (cached && cached.key === cityKey(settings.city) && cached.data) {
-        weather = cached.data;
-        weather.key = cached.key;
-        renderWeather();
-      }
-    } catch (e) { /* noop */ }
-  }
-
-  function fetchWeather(force) {
-    if (!settings.showWeather || !settings.city) {
-      return;
-    }
-    var key = cityKey(settings.city);
-    if (!force && weather && weather.key === key && Date.now() - (weather.ts || 0) < 15 * 60 * 1000) {
-      renderWeather();
-      return;
-    }
-    if (!force && Date.now() - lastWeatherFetch < 30000) {
-      return;
-    }
-
-    lastWeatherFetch = Date.now();
-    var requestId = ++weatherRequestId;
-    var city = settings.city;
-    var url = "https://api.open-meteo.com/v1/forecast?latitude=" +
-      encodeURIComponent(city.lat) + "&longitude=" + encodeURIComponent(city.lon) +
-      "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m" +
-      "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1";
-
-    var controller = null;
-    var timeout = null;
-    try {
-      controller = new AbortController();
-      timeout = setTimeout(function () { controller.abort(); }, 12000);
-    } catch (e) { /* noop */ }
-
-    var options = { cache: "no-store" };
-    if (controller) {
-      options.signal = controller.signal;
-    }
-
-    if (!weather || weather.key !== key) {
-      els.weatherTemp.textContent = "--°";
-      els.weatherDesc.textContent = "更新中";
-      els.weatherRange.textContent = "";
-      els.weatherCity.textContent = weatherPlaceLabel(city);
-    }
-
-    fetch(url, options)
-      .then(function (response) {
-        if (!response.ok) {
-          throw new Error("HTTP " + response.status);
-        }
-        return response.json();
-      })
-      .then(function (data) {
-        if (requestId !== weatherRequestId) {
-          return;
-        }
-        if (!data || !data.current || !data.daily) {
-          throw new Error("bad weather data");
-        }
-        var temp = Number(data.current.temperature_2m);
-        if (!isFinite(temp)) {
-          throw new Error("bad temperature");
-        }
-        var maxTemp = Number(data.daily.temperature_2m_max && data.daily.temperature_2m_max[0]);
-        var minTemp = Number(data.daily.temperature_2m_min && data.daily.temperature_2m_min[0]);
-        var code = Number(data.current.weather_code);
-        var info = weatherInfo(code);
-        var current = {
-          key: key,
-          temp: Math.round(temp),
-          feels: Math.round(Number(data.current.apparent_temperature)),
-          humidity: Math.round(Number(data.current.relative_humidity_2m)),
-          wind: Math.round(Number(data.current.wind_speed_10m)),
-          isDay: Number(data.current.is_day) === 1,
-          code: code,
-          desc: info.desc,
-          icon: info.icon,
-          max: isFinite(maxTemp) ? Math.round(maxTemp) : Math.round(temp),
-          min: isFinite(minTemp) ? Math.round(minTemp) : Math.round(temp),
-          ts: Date.now()
-        };
-        weather = current;
-        renderWeather();
-        try {
-          localStorage.setItem(WEATHER_KEY, JSON.stringify({ key: key, data: current }));
-        } catch (e) { /* noop */ }
-      })
-      .catch(function () {
-        if (requestId !== weatherRequestId) {
-          return;
-        }
-        if (!weather || weather.key !== key) {
-          els.weatherTemp.textContent = "--°";
-          els.weatherDesc.textContent = "天气暂不可用";
-          els.weatherRange.textContent = "";
-          els.weatherCity.textContent = weatherPlaceLabel(city);
-        }
-      })
-      .finally(function () {
-        if (timeout) {
-          clearTimeout(timeout);
-        }
-      });
-  }
-
-  function renderWeather() {
-    if (!weather) {
-      return;
-    }
-    els.weatherTemp.textContent = weather.temp + "°";
-    els.weatherDesc.textContent = weather.desc;
-    els.weatherCity.textContent = weatherPlaceLabel(settings.city);
-    els.weatherRange.textContent = "↑" + weather.max + "°  ↓" + weather.min + "°";
-    els.weatherIcon.innerHTML = weatherSvg(weather.icon, weather.isDay);
-  }
-
-  function weatherInfo(code) {
-    var map = {
-      0: ["晴", "clear"],
-      1: ["大部晴朗", "partly"],
-      2: ["多云", "partly"],
-      3: ["阴", "cloud"],
-      45: ["有雾", "fog"],
-      48: ["雾凇", "fog"],
-      51: ["零星毛毛雨", "drizzle"],
-      53: ["毛毛雨", "drizzle"],
-      55: ["浓毛毛雨", "drizzle"],
-      56: ["冻毛毛雨", "sleet"],
-      57: ["冻毛毛雨", "sleet"],
-      61: ["小雨", "rain"],
-      63: ["中雨", "rain"],
-      65: ["大雨", "rain"],
-      66: ["冻雨", "sleet"],
-      67: ["冻雨", "sleet"],
-      71: ["小雪", "snow"],
-      73: ["中雪", "snow"],
-      75: ["大雪", "snow"],
-      77: ["雪粒", "snow"],
-      80: ["阵雨", "rain"],
-      81: ["强阵雨", "rain"],
-      82: ["暴雨", "rain"],
-      85: ["阵雪", "snow"],
-      86: ["强阵雪", "snow"],
-      95: ["雷阵雨", "storm"],
-      96: ["雷雨伴冰雹", "storm"],
-      99: ["强雷暴", "storm"]
-    };
-    var item = map[code] || ["天气", "cloud"];
-    return { desc: item[0], icon: item[1] };
-  }
-
-  function weatherSvg(type, isDay) {
-    var start = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
-    var end = "</svg>";
-    var sun = '<circle cx="24" cy="24" r="7.4"/><path d="M24 7.8v3.4M24 36.8v3.4M7.8 24h3.4M36.8 24h3.4M12.6 12.6l2.4 2.4M33 33l2.4 2.4M35.4 12.6L33 15M15 33l-2.4 2.4"/>';
-    var moon = '<path d="M29.5 9.8a15.2 15.2 0 1 0 8.7 27.4A16.2 16.2 0 1 1 29.5 9.8z"/>';
-    var cloud = '<path d="M14.6 35.5a7.4 7.4 0 0 1-.5-14.8 10.2 10.2 0 0 1 19.5-2.5 6.8 6.8 0 0 1 1.7 13.4H14.6z"/>';
-
-    if (type === "clear") {
-      return start + (isDay ? sun : moon) + end;
-    }
-    if (type === "partly") {
-      return start +
-        '<circle cx="18" cy="18" r="5.2"/>' +
-        '<path d="M18 8.5v2.3M7.5 18h2.3M10.6 10.6l1.6 1.6M25.4 10.6l-1.6 1.6"/>' +
-        '<path d="M17.5 37.5a6.6 6.6 0 0 1-.5-13.2 9.1 9.1 0 0 1 17.4-2.2 6 6 0 0 1 1.5 11.8H17.5z"/>' +
-        end;
-    }
-    if (type === "cloud") {
-      return start + cloud + end;
-    }
-    if (type === "fog") {
-      return start + cloud +
-        '<path d="M12 41h24M16 45h16"/>' + end;
-    }
-    if (type === "drizzle") {
-      return start + cloud +
-        '<path d="M17 40l-1.5 3M25 40l-1.5 3M33 40l-1.5 3"/>' + end;
-    }
-    if (type === "rain") {
-      return start + cloud +
-        '<path d="M15 40l-2 5M24 40l-2 5M33 40l-2 5"/>' + end;
-    }
-    if (type === "sleet") {
-      return start + cloud +
-        '<path d="M15 40l-2 5M24 40l-2 5M33 40l-2 5M18 43h.1M27 43h.1"/>' + end;
-    }
-    if (type === "snow") {
-      return start + cloud +
-        '<path d="M16 41v4M14.2 42l3.6 2M17.8 42l-3.6 2M25 41v4M23.2 42l3.6 2M26.8 42l-3.6 2M34 41v4M32.2 42l3.6 2M35.8 42l-3.6 2"/>' + end;
-    }
-    if (type === "storm") {
-      return start + cloud +
-        '<path d="M26 38l-5 7h5l-2 5 7-8h-5l3-4z" fill="currentColor" stroke="none"/>' + end;
-    }
-    return start + cloud + end;
-  }
-
-  function searchCities() {
-    var query = els.citySearch.value.trim();
-    if (!query) {
-      toast("请输入城市名称");
-      return;
-    }
-    els.citySearchBtn.disabled = true;
-    els.citySearchBtn.textContent = "搜索中";
-    els.cityResults.innerHTML = '<div class="city-result-empty">正在搜索…</div>';
-
-    fetch("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(query) +
-      "&count=6&language=zh&format=json")
-      .then(function (response) {
-        if (!response.ok) {
-          throw new Error("HTTP " + response.status);
-        }
-        return response.json();
-      })
-      .then(function (data) {
-        var results = (data && data.results) || [];
-        els.cityResults.innerHTML = "";
-        if (results.length === 0) {
-          els.cityResults.innerHTML = '<div class="city-result-empty">没有找到这个城市，换个名称试试</div>';
-          return;
-        }
-        results.forEach(function (item) {
-          var button = document.createElement("button");
-          button.type = "button";
-          button.className = "city-result";
-          var name = document.createElement("span");
-          name.textContent = item.name;
-          var meta = document.createElement("small");
-          meta.textContent = [item.admin1, item.country].filter(Boolean).join(" · ");
-          button.appendChild(name);
-          button.appendChild(meta);
-          button.addEventListener("click", function () {
-            settings.city = {
-              name: item.name,
-              lat: Number(item.latitude),
-              lon: Number(item.longitude),
-              admin1: item.admin1 || "",
-              source: "search"
-            };
-            persistNow();
-            renderCity();
-            els.cityResults.innerHTML = "";
-            els.citySearch.value = "";
-            fetchWeather(true);
-            toast("已切换到 " + item.name);
-          });
-          els.cityResults.appendChild(button);
-        });
-      })
-      .catch(function () {
-        els.cityResults.innerHTML = '<div class="city-result-empty">搜索失败，请检查网络</div>';
-      })
-      .finally(function () {
-        els.citySearchBtn.disabled = false;
-        els.citySearchBtn.textContent = "搜索";
-      });
-  }
-
-  function useCurrentLocation() {
-    if (!navigator.geolocation) {
-      toast("此设备不支持定位，请手动搜索城市");
-      return;
-    }
-    els.locBtn.disabled = true;
-    els.locBtn.textContent = "定位中…";
-    navigator.geolocation.getCurrentPosition(function (position) {
-      settings.city = {
-        name: "当前位置",
-        lat: Number(position.coords.latitude),
-        lon: Number(position.coords.longitude),
-        admin1: "",
-        source: "geo"
-      };
-      persistNow();
-      renderCity();
-      fetchWeather(true);
-      els.locBtn.disabled = false;
-      els.locBtn.textContent = "使用当前位置";
-      resolveWeatherPlace(settings.city, true);
-      toast("已使用当前位置");
-    }, function (error) {
-      els.locBtn.disabled = false;
-      els.locBtn.textContent = "使用当前位置";
-      var message = error && error.code === 1 ? "定位权限未开启，请在系统设置中允许" : "定位失败，请手动搜索城市";
-      toast(message);
-    }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 600000 });
   }
 
   /* ---------- image ---------- */
@@ -2476,7 +1408,7 @@
             return;
           }
           try {
-            localStorage.setItem(IMAGE_KEY, data);
+            preferences.saveImage(data);
           } catch (e) {
             toast("本地空间不足，无法保存这张图片");
             return;
@@ -2505,6 +1437,9 @@
   /* ---------- events ---------- */
 
   function bindEvents() {
+    document.querySelectorAll("[data-quick]").forEach(function (button) {
+      button.addEventListener("click", function () { openPanel(button.dataset.quick); });
+    });
     els.settingsBtn.addEventListener("click", function () {
       openPanel("look");
     });
@@ -2529,11 +1464,7 @@
           els.lunarRow.classList.toggle("hidden", !settings.showLunar);
           renderDate(new Date());
         } else if (key === "showWeather") {
-          els.weatherBlock.classList.toggle("off", !settings.showWeather);
-          if (settings.showWeather) {
-            loadWeatherCache();
-            fetchWeather(false);
-          }
+          weather.sync();
         } else if (key === "showTodos") {
           renderTodos();
         } else if (key === "autoBrightness") {
@@ -2557,12 +1488,12 @@
             showChrome(4200);
           }
         } else if (key === "shijiEnabled") {
-          applyShiji();
+          dial.apply();
           if (settings.shijiEnabled) {
             toast("时迹表盘已开启");
           }
         } else if (key.indexOf("shiji") === 0) {
-          applyShijiOptions();
+          dial.syncOptions();
         }
       });
     });
@@ -2592,6 +1523,7 @@
       settings.shijiSize = Number(els.shijiSizeRange.value);
       els.shijiSizeVal.textContent = settings.shijiSize + "%";
       document.documentElement.style.setProperty("--shiji-scale", String(settings.shijiSize / 100));
+      dial.invalidateLayout();
       persistSoon();
     });
 
@@ -2624,10 +1556,7 @@
 
     els.shijiStyleSeg.querySelectorAll("button").forEach(function (button) {
       button.addEventListener("click", function () {
-        settings.shijiVariant = button.getAttribute("data-shiji-variant");
-        applyShijiVariant(true);
-        persistNow();
-        toast(settings.shijiVariant === "orbit" ? "时迹：环绕双盘" : "时迹：同心双环");
+        dial.selectVariant(button.getAttribute("data-shiji-variant"));
       });
     });
 
@@ -2667,9 +1596,7 @@
     });
 
     els.removeBgBtn.addEventListener("click", function () {
-      try {
-        localStorage.removeItem(IMAGE_KEY);
-      } catch (e) { /* noop */ }
+      preferences.clearImage();
       imageData = "";
       settings.background = { type: "preset", preset: "night" };
       applyBackground();
@@ -2773,15 +1700,6 @@
     });
     els.confirmCancel.addEventListener("click", closeConfirm);
 
-    els.citySearchBtn.addEventListener("click", searchCities);
-    els.citySearch.addEventListener("keydown", function (event) {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        searchCities();
-      }
-    });
-    els.locBtn.addEventListener("click", useCurrentLocation);
-
     els.clearDoneBtn.addEventListener("click", function () {
       var doneCount = settings.todos.filter(function (item) { return item.done; }).length;
       if (!doneCount) {
@@ -2807,7 +1725,7 @@
         settings.clockStyle = DEFAULTS.clockStyle;
         settings.timeFont = DEFAULTS.timeFont;
         imageData = "";
-        try { localStorage.removeItem(IMAGE_KEY); } catch (e) { /* noop */ }
+        preferences.clearImage();
         applyAll();
         renderPresets();
         renderSwatches();
@@ -2872,21 +1790,14 @@
       }
     });
 
-    document.addEventListener("visibilitychange", function () {
-      if (!document.hidden) {
-        tick(true);
-        fetchWeather(false);
-        if (window.Android && window.Android.keepAwake) {
-          try { window.Android.keepAwake(settings.keepAwake); } catch (e) { /* noop */ }
-        }
-      } else {
-        persistNow();
-      }
+    // Mouse movement restores shortcuts after auto-hide. Touch keeps the tap gesture.
+    els.clockStage.addEventListener("pointermove", function (event) {
+      if (!panelOpen && !chromeVisible && event.pointerType === "mouse") { showChrome(4600); }
     });
-
+    document.addEventListener("visibilitychange", syncActivity);
     window.addEventListener("pagehide", persistNow);
     window.addEventListener("online", function () {
-      fetchWeather(true);
+      weather.refresh(true);
     });
     window.addEventListener("resize", function () {
       tick(true);
@@ -2921,21 +1832,15 @@
   window.onAppResume = function () {
     window.ShiJingCourses.resume();
     window.ShiJingPomodoro.resume();
-    tick(true);
+    foreground = true;
+    syncActivity();
     applyBrightness();
-    if (window.Android && window.Android.keepAwake) {
-      try { window.Android.keepAwake(settings.keepAwake); } catch (e) { /* noop */ }
-    }
-    fetchWeather(false);
   };
 
   window.onAppPause = function () {
-    persistNow();
+    foreground = false;
+    syncActivity();
   };
-
-  setInterval(function () {
-    fetchWeather(false);
-  }, 20 * 60 * 1000);
 
   init();
 })();

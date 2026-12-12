@@ -33,6 +33,7 @@
 .pc-metric-switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
 .pc-metric-switches .switch-row { gap: 7px; }
 .pc-metric-switches .switch-row:nth-last-child(-n+2) { border-bottom: 0; }
+.pc-foreground-fps-status { margin: 4px 0 2px; }
 .pc-overlay-content-label { margin-top: 12px; }
 .pc-wireless-card dt { overflow-wrap: anywhere; }
 .pc-wireless-card dl { grid-template-columns: minmax(0, 1fr) auto; }
@@ -54,6 +55,8 @@
 .pc-chart-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; color: #d2deeb; font-size: 10px; }
 .pc-chart-legend span { display: inline-flex; gap: 5px; align-items: center; }
 .pc-chart-swatch { display: inline-block; width: 8px; height: 3px; border-radius: 2px; }
+.pc-chart-source { display: block; margin-top: 4px; color: #afc2d5; font-size: 11px; }
+.pc-chart-source:empty { display: none; }
 
 .clock-stage.pc-home-detailed {
   --time-size: calc(min(26.5vw, 30vh) * var(--clock-scale));
@@ -62,7 +65,7 @@
 }
 
 .pc-home-detailed .footer { grid-row: 4; }
-body.shiji-on:not(.shiji-orbit) .pc-home-detailed .shiji-clock {
+body.shiji-on .pc-home-detailed .shiji-clock {
   width: calc(min(46vh, 48vw) * var(--shiji-scale, 1));
   height: calc(min(46vh, 48vw) * var(--shiji-scale, 1));
 }
@@ -162,7 +165,7 @@ body.shiji-on:not(.shiji-orbit) .pc-home-detailed .shiji-clock {
   .pc-home-detailed .todo-panel { max-height: 19vh; }
   .pc-home-detailed .pc-home-performance { grid-row: 4; }
   .pc-home-detailed .footer { grid-row: 5; }
-  body.shiji-on:not(.shiji-orbit) .pc-home-detailed .shiji-clock {
+  body.shiji-on .pc-home-detailed .shiji-clock {
     width: calc(min(30vh, 72vw) * var(--shiji-scale, 1));
     height: calc(min(30vh, 72vw) * var(--shiji-scale, 1));
   }
@@ -172,7 +175,7 @@ body.shiji-on:not(.shiji-orbit) .pc-home-detailed .shiji-clock {
   .pc-home-performance { max-height: 30vh; }
   .pc-home-detailed .todo-panel { max-height: 15vh; }
   .pc-home-detailed .hero-meta { margin-top: 5px; }
-  body.shiji-on:not(.shiji-orbit) .pc-home-detailed .shiji-clock {
+  body.shiji-on .pc-home-detailed .shiji-clock {
     width: calc(min(24vh, 72vw) * var(--shiji-scale, 1));
     height: calc(min(24vh, 72vw) * var(--shiji-scale, 1));
   }

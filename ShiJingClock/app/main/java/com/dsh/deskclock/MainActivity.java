@@ -3,16 +3,9 @@ package com.dsh.deskclock;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.hardware.Sensor;
-import android.hardware.SensorEvent;
-import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.provider.Settings;
-import android.location.Address;
-import android.location.Geocoder;
 import android.os.SystemClock;
-import java.util.List;
-import java.util.Locale;
 import android.provider.AlarmClock;
 import android.provider.MediaStore;
 import android.content.ClipData;
@@ -74,40 +67,16 @@ public class MainActivity extends Activity {
     private static final long EXIT_BACK_INTERVAL_MS = 2500;
     private long lastExitBack = -1;
     private Toast exitToast;
-    private final ExecutorService geocoderExecutor = Executors.newSingleThreadExecutor();
+    private WeatherPlaceResolver places;
     private final ExecutorService aiExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService pdfExecutor = Executors.newSingleThreadExecutor();
-    private SensorManager sensors;
     private boolean resumed;
-    private boolean autoBrightness;
-    private float appliedBrightness = -1;
-    private final SensorEventListener lightListener = new SensorEventListener() {
-        @Override
-        public void onSensorChanged(SensorEvent event) {
-            if (!autoBrightness || !resumed || event.values.length == 0) {
-                return;
-            }
-            float lux = event.values[0];
-            if (Float.isNaN(lux) || Float.isInfinite(lux) || lux < 0) {
-                return;
-            }
-
-            float target = (float) Math.min(1, 0.10 + 0.90 * Math.log10(1 + lux) / 3.4);
-            if (appliedBrightness < 0 || Math.abs(target - appliedBrightness) >= 0.025f) {
-                applyWindowBrightness(target);
-            }
-        }
-
-        @Override
-        public void onAccuracyChanged(Sensor sensor, int accuracy) { }
-    };
-
+    private WindowBrightness brightness;
     private WebView webView;
     private PcMonitor pcMonitor;
     private ValueCallback<Uri[]> filePathCallback;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
-    private int currentBrightness = 100;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -130,7 +99,8 @@ public class MainActivity extends Activity {
             getWindow().setAttributes(attributes);
         }
 
-        sensors = getSystemService(SensorManager.class);
+        places = new WeatherPlaceResolver(this, args -> callWeb("onWeatherPlace", args));
+        brightness = new WindowBrightness(getWindow(), getSystemService(SensorManager.class));
         pcMonitor = new PcMonitor(this, result -> callWeb("onPcPerformance", result));
         webView = new WebView(this);
         webView.setBackgroundColor(Color.BLACK);
@@ -269,11 +239,12 @@ public class MainActivity extends Activity {
         super.onResume();
         resumed = true;
         pcMonitor.setForeground(true);
-        refreshBrightness();
+        brightness.setForeground(true);
         applyImmersiveMode();
         webView.postDelayed(new Runnable() {
             @Override
             public void run() {
+                if (!resumed || webView == null || isFinishing()) return;
                 applyImmersiveMode();
                 webView.evaluateJavascript(
                         "window.onAppResume && window.onAppResume();", null);
@@ -287,7 +258,7 @@ public class MainActivity extends Activity {
         if (exitToast != null) { exitToast.cancel(); }
         resumed = false;
         pcMonitor.setForeground(false);
-        sensors.unregisterListener(lightListener);
+        brightness.setForeground(false);
         webView.evaluateJavascript("window.onAppPause && window.onAppPause();", null);
         super.onPause();
     }
@@ -472,7 +443,7 @@ public class MainActivity extends Activity {
         pcMonitor.close();
         aiExecutor.shutdownNow();
         pdfExecutor.shutdownNow();
-        geocoderExecutor.shutdownNow();
+        places.close();
         if (webView != null) {
             webView.removeJavascriptInterface("Android");
             webView.loadUrl("about:blank");
@@ -480,26 +451,6 @@ public class MainActivity extends Activity {
             webView = null;
         }
         super.onDestroy();
-    }
-
-    private void applyWindowBrightness(float brightness) {
-        WindowManager.LayoutParams attributes = getWindow().getAttributes();
-        attributes.screenBrightness = brightness;
-        getWindow().setAttributes(attributes);
-        appliedBrightness = brightness;
-    }
-
-    private void refreshBrightness() {
-        sensors.unregisterListener(lightListener);
-        if (!autoBrightness) {
-            applyWindowBrightness(currentBrightness / 100.0f);
-            return;
-        }
-        applyWindowBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
-        Sensor light = sensors.getDefaultSensor(Sensor.TYPE_LIGHT);
-        if (resumed && light != null) {
-            sensors.registerListener(lightListener, light, SensorManager.SENSOR_DELAY_NORMAL);
-        }
     }
 
     private void callWeb(String callback, String args) {
@@ -583,59 +534,6 @@ public class MainActivity extends Activity {
             next.add(Calendar.DAY_OF_YEAR, 1);
         }
         return next.getTimeInMillis() == due;
-    }
-
-    private void resolvePlace(int requestId, double latitude, double longitude) {
-        if (!Geocoder.isPresent() || !Double.isFinite(latitude) || !Double.isFinite(longitude)
-                || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
-            sendPlace(requestId, null);
-            return;
-        }
-        Geocoder geocoder = new Geocoder(this, Locale.SIMPLIFIED_CHINESE);
-        if (Build.VERSION.SDK_INT >= 33) {
-            try {
-                geocoder.getFromLocation(latitude, longitude, 1, new Geocoder.GeocodeListener() {
-                    @Override public void onGeocode(List<Address> addresses) {
-                        sendPlace(requestId, addresses);
-                    }
-
-                    @Override public void onError(String message) {
-                        sendPlace(requestId, null);
-                    }
-                });
-            } catch (RuntimeException error) {
-                sendPlace(requestId, null);
-            }
-        } else {
-            geocoderExecutor.execute(() -> {
-                try {
-                    sendPlace(requestId, geocoder.getFromLocation(latitude, longitude, 1));
-                } catch (Exception error) {
-                    sendPlace(requestId, null);
-                }
-            });
-        }
-    }
-
-    private void sendPlace(int requestId, List<Address> addresses) {
-        String district = "";
-        String city = "";
-        if (addresses != null && !addresses.isEmpty()) {
-            Address address = addresses.get(0);
-            city = firstPlace(address.getLocality(), address.getSubAdminArea(), address.getAdminArea());
-            district = firstPlace(address.getSubLocality(), address.getLocality(),
-                    address.getSubAdminArea(), address.getAdminArea(), address.getCountryName());
-        }
-        callWeb("onWeatherPlace", requestId + "," + JSONObject.quote(district) + "," + JSONObject.quote(city));
-    }
-
-    private String firstPlace(String... names) {
-        for (String name : names) {
-            if (name != null && !name.trim().isEmpty()) {
-                return name.trim();
-            }
-        }
-        return "";
     }
 
     private void handleCourseFile(Uri uri, boolean exporting, byte[] contents) {
@@ -743,19 +641,12 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setBrightness(int percent, boolean automatic) {
-            runOnUiThread(() -> {
-                int manual = Math.max(10, Math.min(100, percent));
-                if (manual != currentBrightness || automatic != autoBrightness) {
-                    currentBrightness = manual;
-                    autoBrightness = automatic;
-                    refreshBrightness();
-                }
-            });
+            runOnUiThread(() -> brightness.configure(percent, automatic));
         }
 
         @JavascriptInterface
         public void resolveWeatherPlace(int requestId, double latitude, double longitude) {
-            resolvePlace(requestId, latitude, longitude);
+            places.resolve(requestId, latitude, longitude);
         }
 
         @JavascriptInterface
@@ -1006,7 +897,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String getVersion() {
-            return "1.8.6";
+            return "1.9.0";
         }
     }
 }

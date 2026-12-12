@@ -7,6 +7,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace ShiJingClock.Windows
 {
@@ -17,17 +19,20 @@ namespace ShiJingClock.Windows
 
         internal void SetForegroundTracking(bool enabled) { foreground.SetEnabled(enabled); }
 
-        internal Dictionary<string, object> Read()
+        internal Dictionary<string, object> Read(out string trackingStatus)
         {
             double? composed = composition.Read();
-            double? presented = foreground.Read();
+            int trackId;
+            double? presented = foreground.Read(out trackingStatus, out trackId);
             if (!presented.HasValue && !composed.HasValue) return null;
-            return new Dictionary<string, object>
+            var result = new Dictionary<string, object>
             {
                 { "value", Math.Round((presented ?? composed).Value, 1) },
                 { "name", presented.HasValue ? "前台应用" : "桌面合成" },
                 { "source", presented.HasValue ? "presentmon" : "dwm" }
             };
+            if (presented.HasValue) result.Add("trackId", trackId);
+            return result;
         }
 
         public void Dispose() { foreground.Dispose(); }
@@ -35,9 +40,8 @@ namespace ShiJingClock.Windows
 
     internal sealed class DesktopCompositionFrames
     {
-        private ulong previous;
+        private ulong previousDisplayed, previousConfirmed;
         private long previousTime;
-        private bool usingDisplayedCount;
 
         internal double? Read()
         {
@@ -52,20 +56,24 @@ namespace ShiJingClock.Windows
 
         internal double? Update(ulong framesDisplayed, ulong frameConfirmed, long now)
         {
-            bool displayed = framesDisplayed != 0;
-            ulong count = displayed ? framesDisplayed : frameConfirmed;
             double? rate = null;
             double seconds = (now - previousTime) / (double)Stopwatch.Frequency;
-            if (previousTime > 0 && previous != 0 && usingDisplayedCount == displayed &&
-                count >= previous && seconds >= 0.25 && seconds <= 6)
+            if (previousTime > 0 && seconds >= 0.25 && seconds <= 6)
             {
-                double measured = (count - previous) / seconds;
-                if (measured <= 2000) rate = measured;
+                double? displayed = Rate(previousDisplayed, framesDisplayed, seconds);
+                rate = displayed > 0 ? displayed : Rate(previousConfirmed, frameConfirmed, seconds) ?? displayed;
             }
-            previousTime = count == 0 ? 0 : now;
-            previous = count;
-            usingDisplayedCount = displayed;
+            previousTime = now;
+            previousDisplayed = framesDisplayed;
+            previousConfirmed = frameConfirmed;
             return rate;
+        }
+
+        private static double? Rate(ulong before, ulong after, double seconds)
+        {
+            if (before == 0 || after < before) return null;
+            double measured = (after - before) / seconds;
+            return measured <= 2000 ? (double?)measured : null;
         }
 
         // Packed DWM_TIMING_INFO ABI. The last confirmed composition frame is available
@@ -85,79 +93,112 @@ namespace ShiJingClock.Windows
     internal sealed class PresentMonFrames : IDisposable
     {
         private const string HelperSha256 = "B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF";
+        private const int IdleMilliseconds = 5000;
         private readonly object gate = new object();
         private readonly int ownProcessId = GetOwnProcessId();
-        private readonly string sessionName = "ShiJingClockFps-" + Guid.NewGuid().ToString("N");
         private static readonly string executable = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "PresentMon.exe");
+        private readonly Timer idleTimer;
         private Process capture;
-        private bool enabled, unavailable, disposed;
+        private Task<string> captureErrors;
+        private string sessionName, failure;
+        private bool enabled, disposed;
         private uint processId;
-        private PresentMonFrameCsv frames;
+        private int trackId;
+        private long lastRead;
+        private readonly PresentMonFrameCsv frames = new PresentMonFrameCsv(0);
+
+        internal PresentMonFrames() { idleTimer = new Timer(StopIfIdle, null, Timeout.Infinite, Timeout.Infinite); }
 
         internal void SetEnabled(bool value)
         {
             lock (gate)
             {
-                if (enabled == value) return;
+                if (disposed || enabled == value) return;
                 enabled = value;
-                unavailable = false;
-                frames = null;
+                failure = null;
+                if (value) return;
+                idleTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                SetTarget(0, Stopwatch.GetTimestamp());
+                ReleaseCapture(true);
             }
         }
 
-        internal double? Read()
+        internal double? Read(out string status, out int currentTrackId)
         {
             lock (gate)
             {
-                if (!enabled || unavailable || disposed) return null;
-                if (capture != null && capture.HasExited)
-                {
-                    unavailable = capture.ExitCode != 0;
-                    ReleaseCapture();
-                    if (unavailable)
-                    {
-                        frames = null;
-                        return null;
-                    }
-                }
+                currentTrackId = trackId;
+                status = enabled && !disposed ? failure ?? "waiting" : "off";
+                if (!enabled || disposed || failure != null) return null;
+                long now = Stopwatch.GetTimestamp();
+                lastRead = now;
+                idleTimer.Change(IdleMilliseconds, Timeout.Infinite);
 
                 uint foreground;
-                GetWindowThreadProcessId(GetForegroundWindow(), out foreground);
-                if (foreground == 0 || foreground == ownProcessId) return null;
-                if (capture == null) StartCapture(foreground);
-                return processId == foreground && frames != null ? frames.Read(Stopwatch.GetTimestamp()) : null;
+                if (GetWindowThreadProcessId(GetForegroundWindow(), out foreground) == 0 || foreground == ownProcessId)
+                    foreground = 0;
+                SetTarget(foreground, now);
+                currentTrackId = trackId;
+
+                if (capture != null && capture.HasExited)
+                {
+                    if (capture.ExitCode != 0)
+                    {
+                        // The redirected pipe may finish after the process handle signals.
+                        if (captureErrors != null && !captureErrors.IsCompleted) return null;
+                        var errors = captureErrors != null && captureErrors.Status == TaskStatus.RanToCompletion
+                            ? captureErrors.Result : "";
+                        failure = capture.ExitCode == 6 && errors.IndexOf("access denied", StringComparison.OrdinalIgnoreCase) >= 0
+                            ? "permission" : "unavailable";
+                        status = failure;
+                        SetTarget(0, now);
+                        ReleaseCapture(false);
+                        return null;
+                    }
+                    ReleaseCapture(false);
+                }
+
+                if (foreground == 0) return null;
+                if (capture == null) StartCapture();
+                if (failure != null)
+                {
+                    status = failure;
+                    return null;
+                }
+                double? rate = frames.Read(now);
+                if (rate.HasValue) status = "active";
+                return rate;
             }
         }
 
-        private void StartCapture(uint foreground)
+        private void SetTarget(uint foreground, long now)
+        {
+            if (processId == foreground) return;
+            processId = foreground;
+            trackId++;
+            frames.SetTarget(foreground, now);
+        }
+
+        private void StartCapture()
         {
             try
             {
-                using (var file = File.OpenRead(executable))
-                using (var sha256 = SHA256.Create())
-                {
-                    if (BitConverter.ToString(sha256.ComputeHash(file)).Replace("-", "") != HelperSha256)
-                    {
-                        unavailable = true;
-                        return;
-                    }
-                }
+                if (!VerifyHelper()) { failure = "unavailable"; return; }
+                sessionName = "ShiJingClockFps-" + Guid.NewGuid().ToString("N");
+                // Keep the ETW stream through focus changes, discarding events for other processes.
                 var start = new ProcessStartInfo(executable,
-                    "--process_id " + foreground.ToString(CultureInfo.InvariantCulture) + " --session_name " + sessionName +
-                    " --output_stdout --no_console_stats --no_track_input --no_track_gpu --v1_metrics --qpc_time" +
-                    " --timed 8 --terminate_after_timed --terminate_on_proc_exit");
+                    "--session_name " + sessionName +
+                    " --output_stdout --no_console_stats --no_track_display --no_track_input --no_track_gpu" +
+                    " --v1_metrics --qpc_time --timed 30 --terminate_after_timed");
                 start.CreateNoWindow = true;
                 start.UseShellExecute = false;
                 start.RedirectStandardOutput = true;
                 start.RedirectStandardError = true;
                 var child = new Process { StartInfo = start };
                 capture = child;
-                if (frames == null || processId != foreground) frames = new PresentMonFrameCsv(foreground);
-                processId = foreground;
                 child.OutputDataReceived += OnOutput;
-                child.ErrorDataReceived += DiscardError;
                 if (!child.Start()) throw new InvalidOperationException("PresentMon did not start.");
-                child.BeginErrorReadLine();
+                captureErrors = child.StandardError.ReadToEndAsync();
                 child.BeginOutputReadLine();
             }
             catch (Win32Exception) { MarkUnavailable(); }
@@ -172,30 +213,77 @@ namespace ShiJingClock.Windows
             if (args.Data == null) return;
             lock (gate)
             {
-                if (enabled && sender == capture && frames != null)
+                if (enabled && sender == capture)
                     frames.Add(args.Data, Stopwatch.GetTimestamp());
             }
         }
 
-        private static void DiscardError(object sender, DataReceivedEventArgs args) { }
+        private static bool VerifyHelper()
+        {
+            using (var file = File.OpenRead(executable))
+            using (var sha256 = SHA256.Create())
+                return BitConverter.ToString(sha256.ComputeHash(file)).Replace("-", "") == HelperSha256;
+        }
+
+        private void StopIfIdle(object unused)
+        {
+            lock (gate)
+            {
+                if (!enabled || disposed) return;
+                long now = Stopwatch.GetTimestamp();
+                double elapsed = (now - lastRead) * 1000.0 / Stopwatch.Frequency;
+                if (elapsed < IdleMilliseconds)
+                {
+                    idleTimer.Change((int)Math.Ceiling(IdleMilliseconds - elapsed), Timeout.Infinite);
+                    return;
+                }
+                SetTarget(0, now);
+                ReleaseCapture(true);
+            }
+        }
 
         private void MarkUnavailable()
         {
-            unavailable = true;
-            frames = null;
-            ReleaseCapture();
+            failure = "unavailable";
+            SetTarget(0, Stopwatch.GetTimestamp());
+            ReleaseCapture(true);
         }
 
-        private void ReleaseCapture()
+        private void ReleaseCapture(bool stop)
         {
             var child = capture;
+            string ownedSession = sessionName;
             capture = null;
+            captureErrors = null;
+            sessionName = null;
             if (child == null) return;
-            child.OutputDataReceived -= OnOutput;
-            child.ErrorDataReceived -= DiscardError;
-            child.Dispose();
-            // The helper has its own 8-second limit so that it can stop its ETW
-            // session cleanly without a forced process termination.
+            try
+            {
+                if (stop && !child.HasExited)
+                {
+                    // Terminate the owned helper and use its unique session name to release
+                    // the corresponding ETW resources. Normally the timer handles shutdown.
+                    try { child.Kill(); }
+                    catch (InvalidOperationException) { }
+                    catch (Win32Exception) { }
+                    if (VerifyHelper())
+                    {
+                        using (var cleanup = Process.Start(new ProcessStartInfo(executable,
+                            "--terminate_existing_session --session_name " + ownedSession)
+                        { UseShellExecute = false, CreateNoWindow = true })) { }
+                    }
+                }
+            }
+            catch (InvalidOperationException) { }
+            catch (Win32Exception) { }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (SecurityException) { }
+            finally
+            {
+                child.OutputDataReceived -= OnOutput;
+                child.Dispose();
+            }
         }
 
         private static int GetOwnProcessId()
@@ -213,51 +301,53 @@ namespace ShiJingClock.Windows
         {
             lock (gate)
             {
+                if (disposed) return;
                 disposed = true;
-                frames = null;
-                ReleaseCapture();
+                idleTimer.Dispose();
+                ReleaseCapture(true);
             }
         }
     }
 
-    // The v1 CSV provides the QPC time of each Present() and the delay to display.
-    // Count displayed frames from a single swap chain over a rolling one-second window.
+    // QPCTime is the start of Present(). Count submissions from one swap chain,
+    // including frames the compositor later drops or never displays.
     internal sealed class PresentMonFrameCsv
     {
-        private readonly uint targetProcess;
+        private uint targetProcess;
+        private long targetSince;
         private readonly Dictionary<string, Queue<long>> chains = new Dictionary<string, Queue<long>>();
-        private int pid = -1, chain = -1, dropped = -1, stamp = -1, displayDelay = -1, lastField;
+        private int pid = -1, chain = -1, stamp = -1, lastField;
         private static readonly long frequency = Stopwatch.Frequency;
 
         internal PresentMonFrameCsv(uint processId) { targetProcess = processId; }
 
+        internal void SetTarget(uint processId, long now)
+        {
+            targetProcess = processId;
+            targetSince = now;
+            chains.Clear();
+        }
+
         internal void Add(string line, long now)
         {
-            if (line.Length > 4096) return;
+            if (line.Length == 0 || line.Length > 4096) return;
             string[] fields = line.TrimStart('\uFEFF').Split(',');
             if (fields[0] == "Application")
             {
                 pid = Find(fields, "ProcessID");
                 chain = Find(fields, "SwapChainAddress");
-                dropped = Find(fields, "Dropped");
                 stamp = Find(fields, "QPCTime");
-                displayDelay = Find(fields, "msUntilDisplayed");
-                lastField = Math.Max(Math.Max(pid, chain), Math.Max(dropped, Math.Max(stamp, displayDelay)));
+                lastField = Math.Max(Math.Max(pid, chain), stamp);
                 return;
             }
-            if (pid < 0 || chain < 0 || dropped < 0 || stamp < 0 || displayDelay < 0 || fields.Length <= lastField ||
-                fields[dropped] != "0") return;
+            if (targetProcess == 0 || pid < 0 || chain < 0 || stamp < 0 || fields.Length <= lastField) return;
 
             uint parsedPid;
             long qpc;
-            double delay;
             if (!UInt32.TryParse(fields[pid], NumberStyles.None, CultureInfo.InvariantCulture, out parsedPid) ||
                 parsedPid != targetProcess || fields[chain].Length > 20 || !fields[chain].StartsWith("0x", StringComparison.Ordinal) ||
-                !Int64.TryParse(fields[stamp], NumberStyles.None, CultureInfo.InvariantCulture, out qpc) || qpc <= 0 ||
-                !Double.TryParse(fields[displayDelay], NumberStyles.Float, CultureInfo.InvariantCulture, out delay) ||
-                Double.IsNaN(delay) || delay < 0 || delay > 4000) return;
-            long displayed = qpc + (long)(delay * frequency / 1000.0);
-            if (displayed < now - frequency * 4 || displayed > now + frequency / 5) return;
+                !Int64.TryParse(fields[stamp], NumberStyles.None, CultureInfo.InvariantCulture, out qpc) ||
+                qpc <= 0 || qpc < targetSince || qpc < now - frequency * 2 || qpc > now + frequency / 5) return;
 
             Queue<long> points;
             if (!chains.TryGetValue(fields[chain], out points))
@@ -266,9 +356,9 @@ namespace ShiJingClock.Windows
                 points = new Queue<long>();
                 chains.Add(fields[chain], points);
             }
-            while (points.Count > 0 && (points.Peek() < displayed - frequency || points.Count >= 2000))
+            while (points.Count > 0 && (points.Peek() < qpc - frequency || points.Count >= 2000))
                 points.Dequeue();
-            points.Enqueue(displayed);
+            points.Enqueue(qpc);
         }
 
         internal double? Read(long now)
@@ -285,7 +375,7 @@ namespace ShiJingClock.Windows
                 foreach (long value in points)
                     if (value >= latest - frequency && unique.Add(value)) first = Math.Min(first, value);
                 long span = latest - first;
-                if (latest < now - frequency * 3 || span < frequency / 10 || unique.Count <= mostPoints) continue;
+                if (latest < now - frequency * 2 || span < frequency / 10 || unique.Count <= mostPoints) continue;
                 double measured = (unique.Count - 1) * (double)frequency / span;
                 if (measured > 2000) continue;
                 selected = measured;

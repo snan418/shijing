@@ -68,7 +68,9 @@ namespace ShiJingClock.Windows
                 { "uptimeSeconds", GetTickCount64() / 1000 },
                 { "os", os }
             };
-            var fps = frameRate.Read();
+            string trackingStatus;
+            var fps = frameRate.Read(out trackingStatus);
+            sample.Add("fpsTracking", trackingStatus);
             if (fps != null) sample.Add("fps", fps);
             SetName(sample, "host", Environment.MachineName);
             return new PcSnapshot("connected", "", sample);
