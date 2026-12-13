@@ -79,10 +79,13 @@ namespace ShiJingClock.Windows
                         string source = Value(fps, "source") as string;
                         string tracking = Value(data, "fpsTracking") as string;
                         string hint = FrameTrackingHint(tracking);
-                        string heading = source == "dwm" ? "桌面合成帧率"
+                        string heading = source == "dwm" || tracking == "off" ? "桌面合成帧率"
                             : source == "presentmon" || hint.Length != 0 ? "前台应用帧率" : "实时帧率";
+                        string missing = tracking == "permission" ? "缺少权限" :
+                            tracking == "self" ? "切换应用" : tracking == "waiting" ? "等待画面" :
+                            tracking == "unavailable" ? "采集不可用" : "—";
                         readings.Add(new Reading(heading, number.HasValue
-                            ? number.Value.ToString("0.#", CultureInfo.InvariantCulture) + " FPS" : "—", hint));
+                            ? number.Value.ToString("0.#", CultureInfo.InvariantCulture) + " FPS" : missing, hint));
                         break;
                     case "cpu":
                         readings.Add(new Reading("CPU", Percent(Number(Value(data, "cpu"), "percent"))));
@@ -112,7 +115,9 @@ namespace ShiJingClock.Windows
             switch (tracking)
             {
                 case "waiting": return "等待前台应用提交画面。";
-                case "permission": return "当前 Windows 账户缺少性能日志采集权限。";
+                case "self": return "请切换到要测量的游戏或应用。";
+                case "off": return "仅显示 Windows 报告的桌面合成帧率。";
+                case "permission": return "缺少性能日志采集权限，请在时静的性能检测页查看说明。";
                 case "unavailable": return "前台应用帧率采集暂不可用。";
                 case "active": return "正在读取前台应用提交的帧率。";
                 default: return "";

@@ -2,11 +2,15 @@
 
 **时静是一款适用于 Android 和 Windows 的桌面时钟。** 把手机横放在书桌上，或在电脑上打开全屏时钟，就能看到时间、天气和接下来的安排。需要专注时，可以开启番茄钟，或切到只显示时间的极简模式。
 
-[下载 Android 版](https://github.com/snan418/shijing/releases/download/v1.9.0/ShiJingClock-v1.9.0.apk) · [下载 Windows x64 版](https://github.com/snan418/shijing/releases/download/v1.9.0/ShiJingClock-v1.9.0-Windows-x64.zip) · [查看 1.9.0 发布说明](https://github.com/snan418/shijing/releases/tag/v1.9.0)
+[下载 Android 版](https://github.com/snan418/shijing/releases/download/v1.9.1/ShiJingClock-v1.9.1.apk) · [下载 Windows x64 版](https://github.com/snan418/shijing/releases/download/v1.9.1/ShiJingClock-v1.9.1-Windows-x64.zip) · [查看 1.9.1 发布说明](https://github.com/snan418/shijing/releases/tag/v1.9.1)
 
 ![时静横屏主页，左侧显示时间与秒环，右侧显示今日待办](docs/screenshots/shijing-home.png)
 
-## 1.9.0 · 轻点表盘，切换时迹
+## 1.9.1 · 实时帧率
+
+修复了桌面计数随查询次数增加、导致帧率固定显示为 0.8 FPS 的问题。前台应用和桌面合成分别采集。缺少权限或暂时没有画面时，时静会显示状态，手机也会忽略旧版电脑端无法验证的桌面读数。
+
+## 轻点表盘，切换时迹
 
 打开 **设置 → 时迹 → 启用时迹**，轻点表盘中央即可在两种样式之间切换。下图展示了同一时刻的两种读法。
 
@@ -15,7 +19,7 @@
 | ![同心双环，内圈显示分钟，外圈显示秒数](docs/screenshots/shijing-rings.png) | ![环绕双盘，分秒刻度沿弧线延伸到屏幕边缘](docs/screenshots/shijing-orbit.png) |
 | 分针指向内圈，秒针指向外圈。 | 跟随指针，看大刻度盘沿屏幕边缘转动。 |
 
-1.9.0 在切换时保留中央表盘和指针，让两组刻度平滑交替。动画中再次轻点，表盘会从当前位置折返。Windows 竖屏同时显示性能曲线时，中央表盘也会留在图表上方。喜欢静态切换时，可在系统中开启「减少动态效果」。
+时迹在切换时保留中央表盘和指针，让两组刻度平滑交替。动画中再次轻点，表盘会从当前位置折返。Windows 竖屏同时显示性能曲线时，中央表盘也会留在图表上方。喜欢静态切换时，可在系统中开启「减少动态效果」。
 
 ## 一天里可以这样用
 
@@ -35,11 +39,11 @@
 
 ## 安装与升级
 
-**Android**　使用 Android 7.0（API 24）或以上设备，打开 `ShiJingClock-v1.9.0.apk`。如系统提示，允许当前浏览器或文件管理器安装该 APK。已安装使用同一发布证书签名的旧版本时，可直接覆盖安装并保留本机数据。
+**Android**　使用 Android 7.0（API 24）或以上设备，打开 `ShiJingClock-v1.9.1.apk`。如系统提示，允许当前浏览器或文件管理器安装该 APK。已安装使用同一发布证书签名的旧版本时，可直接覆盖安装并保留本机数据。
 
 **Windows**　本地构建目录内可直接双击 `ShiJingClock.exe`。若下载的是 Windows x64 版 ZIP，请先完整解压。支持 Windows 10／11 x64，需要 .NET Framework 4.8 和 Microsoft Edge WebView2 Runtime。程序依赖同目录的 DLL 和 `www` 文件夹。[获取 WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
 
-Windows 和 Android 版均为 `1.9.0`。Android 应用包名为 `com.dsh.deskclock`，构建版本号为 `34`。
+Windows 和 Android 版均为 `1.9.1`。Android 应用包名为 `com.dsh.deskclock`，构建版本号为 `35`。
 
 ## 时钟、天气与外观
 
@@ -68,7 +72,11 @@ Android 和 Windows 均可在时钟页的「设置 → 番茄时钟」开始专�
 
 ### 实时帧率
 
-Windows x64 版默认开启「前台应用帧率」，使用随附的 PresentMon 计算当前前台应用或游戏向系统提交画面的速率。可开启性能悬浮窗，再切换到要测量的应用。设置页会显示采集状态。前台采集需要 Windows 性能日志权限，等待画面或采集不可用时仍可查看单独标明的「桌面合成」帧率。已经通过 USB 或 Wi-Fi 连到电脑的手机可在性能检测页查看电脑提供的帧率。[PresentMon 采集权限与使用说明](https://github.com/GameTechDev/PresentMon/tree/v2.6.0)
+Windows x64 版默认开启「前台应用帧率」。在「设置 → 性能检测」打开悬浮窗，然后切到要测量的游戏或应用。PresentMon 统计前台程序每秒提交的画面数。切回时静或缺少有效样本时，界面会清除上一次读数。手机可通过 USB 或 Wi-Fi 查看电脑传来的帧率和采集状态。
+
+如果显示「缺少采集权限」，请联系 Windows 管理员将当前账户加入 Performance Log Users（性能日志用户）组，注销并重新登录系统后再打开时静。时静不会自行变更账户权限。
+
+关闭「前台应用帧率」后，仅显示 Windows 报告的桌面合成帧率。系统没有提供有效的已显示帧计数时，读数留空。[PresentMon 采集权限与使用说明](https://github.com/GameTechDev/PresentMon/tree/v2.6.0)
 
 ### 无线设备电量
 

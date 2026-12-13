@@ -26,6 +26,9 @@
   function fpsTrackingHint(state) {
     switch (state) {
       case "waiting": return "等待前台应用提交画面。";
+      case "self": return "请切换到要测量的游戏或应用。";
+      case "legacy": return "旧版电脑端无法验证桌面帧率，请升级到 1.9.1 或更高版本。";
+      case "off": return "前台采集已关闭，仅查看桌面合成帧率。";
       case "permission": return "当前 Windows 账户缺少性能日志采集权限。";
       case "unavailable": return "前台应用帧率采集暂不可用。";
       case "active": return "正在读取前台应用提交的帧率。";
@@ -58,16 +61,18 @@
     var adapters = rows(sample.network);
     var disks = rows(sample.disks);
     var fps = sample.fps || {};
-    var fpsSource = sourceLabel(fps);
+    // Older PC builds could derive DWM rates from the polling interval.
+    var legacy = fps.source === "dwm" && fps.counter !== "displayed";
+    var fpsSource = legacy ? "" : sourceLabel(fps);
     var trackId = typeof fps.trackId === "string" || Number.isFinite(fps.trackId) ? String(fps.trackId) : "";
     return {
       cpu: percent((sample.cpu || {}).percent),
       gpu: loads.length ? Math.max.apply(null, loads) : null,
       memory: percent((sample.memory || {}).percent),
-      fps: nonNegative(fps.value),
+      fps: legacy ? null : nonNegative(fps.value),
       fpsSource: fpsSource,
       fpsSeries: (fps.source || fpsSource) + ":" + trackId,
-      fpsTracking: sample.fpsTracking,
+      fpsTracking: legacy && sample.fpsTracking !== "permission" ? "legacy" : sample.fpsTracking,
       receive: sum(adapters, "receiveBytesPerSec"),
       send: sum(adapters, "sendBytesPerSec"),
       read: sum(disks, "readBytesPerSec"),

@@ -21,18 +21,26 @@ namespace ShiJingClock.Windows
 
         internal Dictionary<string, object> Read(out string trackingStatus)
         {
-            double? composed = composition.Read();
             int trackId;
             double? presented = foreground.Read(out trackingStatus, out trackId);
-            if (!presented.HasValue && !composed.HasValue) return null;
-            var result = new Dictionary<string, object>
+            // Desktop activity must never stand in for the selected application's FPS.
+            if (trackingStatus != "off")
             {
-                { "value", Math.Round((presented ?? composed).Value, 1) },
-                { "name", presented.HasValue ? "前台应用" : "桌面合成" },
-                { "source", presented.HasValue ? "presentmon" : "dwm" }
+                composition.Reset();
+                if (!presented.HasValue) return null;
+                return new Dictionary<string, object>
+                {
+                    { "value", Math.Round(presented.Value, 1) }, { "trackId", trackId },
+                    { "name", "前台应用" }, { "source", "presentmon" }
+                };
+            }
+            double? displayed = composition.Read();
+            if (!displayed.HasValue) return null;
+            return new Dictionary<string, object>
+            {
+                { "value", Math.Round(displayed.Value, 1) }, { "name", "桌面合成" },
+                { "source", "dwm" }, { "counter", "displayed" }
             };
-            if (presented.HasValue) result.Add("trackId", trackId);
-            return result;
         }
 
         public void Dispose() { foreground.Dispose(); }
@@ -40,7 +48,7 @@ namespace ShiJingClock.Windows
 
     internal sealed class DesktopCompositionFrames
     {
-        private ulong previousDisplayed, previousConfirmed;
+        private ulong previousDisplayed;
         private long previousTime;
 
         internal double? Read()
@@ -51,38 +59,31 @@ namespace ShiJingClock.Windows
                 previousTime = 0;
                 return null;
             }
-            return Update(timing.FramesDisplayed, timing.FrameConfirmed, Stopwatch.GetTimestamp());
+            return Update(timing.FramesDisplayed, Stopwatch.GetTimestamp());
         }
 
-        internal double? Update(ulong framesDisplayed, ulong frameConfirmed, long now)
+        internal void Reset() { previousTime = 0; }
+
+        // cFrameConfirmed is a frame identifier. On some systems it advances exactly
+        // once per query even when cFramesDisplayed is unavailable. Never count it.
+        internal double? Update(ulong framesDisplayed, long now)
         {
-            double? rate = null;
-            double seconds = (now - previousTime) / (double)Stopwatch.Frequency;
-            if (previousTime > 0 && seconds >= 0.25 && seconds <= 6)
-            {
-                double? displayed = Rate(previousDisplayed, framesDisplayed, seconds);
-                rate = displayed > 0 ? displayed : Rate(previousConfirmed, frameConfirmed, seconds) ?? displayed;
-            }
+            long elapsed = now - previousTime;
+            ulong before = previousDisplayed;
+            bool baseline = previousTime > 0 && before > 0;
             previousTime = now;
             previousDisplayed = framesDisplayed;
-            previousConfirmed = frameConfirmed;
-            return rate;
+            if (!baseline || framesDisplayed <= before || elapsed < Stopwatch.Frequency / 4 ||
+                elapsed > Stopwatch.Frequency * 6) return null;
+            double rate = (framesDisplayed - before) * (double)Stopwatch.Frequency / elapsed;
+            return rate <= 2000 ? (double?)rate : null;
         }
 
-        private static double? Rate(ulong before, ulong after, double seconds)
-        {
-            if (before == 0 || after < before) return null;
-            double measured = (after - before) / seconds;
-            return measured <= 2000 ? (double?)measured : null;
-        }
-
-        // Packed DWM_TIMING_INFO ABI. The last confirmed composition frame is available
-        // on systems where the unique displayed frame count is absent in the global query.
+        // Packed DWM_TIMING_INFO. Use only the count of unique frames displayed.
         [StructLayout(LayoutKind.Explicit, Size = 292)]
         private struct CompositionTiming
         {
             [FieldOffset(0)] public uint Size;
-            [FieldOffset(88)] public ulong FrameConfirmed;
             [FieldOffset(180)] public ulong FramesDisplayed;
         }
 
@@ -135,8 +136,12 @@ namespace ShiJingClock.Windows
                 idleTimer.Change(IdleMilliseconds, Timeout.Infinite);
 
                 uint foreground;
-                if (GetWindowThreadProcessId(GetForegroundWindow(), out foreground) == 0 || foreground == ownProcessId)
+                if (GetWindowThreadProcessId(GetForegroundWindow(), out foreground) == 0) foreground = 0;
+                if (foreground == ownProcessId)
+                {
                     foreground = 0;
+                    status = "self";
+                }
                 SetTarget(foreground, now);
                 currentTrackId = trackId;
 
@@ -148,14 +153,18 @@ namespace ShiJingClock.Windows
                         if (captureErrors != null && !captureErrors.IsCompleted) return null;
                         var errors = captureErrors != null && captureErrors.Status == TaskStatus.RanToCompletion
                             ? captureErrors.Result : "";
-                        failure = capture.ExitCode == 6 && errors.IndexOf("access denied", StringComparison.OrdinalIgnoreCase) >= 0
+                        failure = capture.ExitCode == 6 && (errors.IndexOf("access denied", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            errors.IndexOf("Performance Log Users", StringComparison.OrdinalIgnoreCase) >= 0)
                             ? "permission" : "unavailable";
                         status = failure;
                         SetTarget(0, now);
                         ReleaseCapture(false);
                         return null;
                     }
+                    // An expired capture must not keep a stale sample on screen.
                     ReleaseCapture(false);
+                    frames.SetTarget(foreground, now);
+                    currentTrackId = ++trackId;
                 }
 
                 if (foreground == 0) return null;

@@ -224,8 +224,7 @@
     var hint = enabled && typeof update.message === "string" ? update.message.slice(0, 160) : "";
     els.pcSummary.hidden = !enabled;
     els.pcSummary.parentNode.classList.toggle("pc-monitoring", enabled);
-    var frames = (sample && sample.fps) || {};
-    var fps = desktop && shows("fps") ? formatFps(frames.value) : "";
+    var fps = desktop && point && shows("fps") ? formatFps(point.fps) : "";
     var showSummaryMetrics = !!sample && (shows("cpu") || shows("gpu") || shows("memory") || !!fps);
     els.pcSummaryStatus.hidden = showSummaryMetrics;
     els.pcSummaryStatus.textContent = sample && !showSummaryMetrics ? "性能检测" : label;
@@ -235,9 +234,9 @@
     els.pcSummaryMemory.parentElement.hidden = !shows("memory");
     if (els.pcSummaryFps) {
       els.pcSummaryFps.parentElement.hidden = !fps;
-      els.pcSummaryFpsLabel.data = frames.source === "dwm" ? "合成帧率 " : "帧率 ";
+      els.pcSummaryFpsLabel.data = point && point.fpsSource === "桌面合成" ? "合成帧率 " : "帧率 ";
       els.pcSummaryFps.textContent = fps;
-      els.pcSummaryFps.title = fps ? fpsSource(frames) : "";
+      els.pcSummaryFps.title = fps ? point.fpsSource : "";
     }
     if (sample) {
       els.pcSummaryCpu.textContent = percent(point.cpu) || "—";
@@ -360,13 +359,12 @@
     if (shows("memory")) addCard(cards, "内存", [
       ["占用", percent(memory.percent)], ["已用 / 总量", capacity(memory.usedBytes, memory.totalBytes)]
     ]);
-    var frames = sample.fps || {};
-    var frameRate = formatFps(frames.value);
-    var trackingHint = fpsTrackingHint(sample.fpsTracking);
+    var frameRate = formatFps(point.fps);
+    var trackingHint = fpsTrackingHint(point.fpsTracking);
     if (shows("fps") && (desktop || frameRate || trackingHint)) {
       addCard(cards, "实时帧率", [
-        ["帧率", frameRate || "暂无读数"], ["来源", fpsSource(frames)],
-        ["采集", sample.fpsTracking === "active" ? "" : trackingHint]
+        ["帧率", frameRate || "暂无读数"], ["来源", point.fpsSource],
+        ["采集", point.fpsTracking === "active" ? "" : trackingHint]
       ]);
     }
     if (shows("gpu")) rows(sample.gpus).forEach(function (gpu, index) {

@@ -130,7 +130,7 @@
     if (typeof bridge.setForegroundFrameTracking === "function") {
       var foreground = read(foregroundFpsPreference) !== "false";
       var foregroundRow = switchRow("pcForegroundFpsSwitch", "前台应用帧率（PresentMon）",
-        "切换到游戏或其他要测量的应用。悬浮窗可跟随显示。", foreground, function (checked) {
+        "开启后切换到游戏或应用查看帧率。关闭后只采集桌面合成帧率。", foreground, function (checked) {
           save(foregroundFpsPreference, String(checked));
           bridge.setForegroundFrameTracking(checked);
           foregroundStatus.hidden = !checked;
@@ -359,7 +359,12 @@
     if (ui.foregroundStatus) {
       var hint = "";
       if (enabled && ui.foregroundSwitch.checked) {
-        hint = window.ShiJingMetrics.fpsTrackingHint(sample && sample.fpsTracking) || "准备采集前台应用帧率…";
+        hint = window.ShiJingMetrics.fpsTrackingHint(point && point.fpsTracking) || "准备采集前台应用帧率…";
+        if (point && point.fpsTracking === "permission") {
+          hint += "请联系管理员将当前账户加入 Performance Log Users（性能日志用户）组，注销并重新登录 Windows 后再打开时静。";
+        }
+      } else if (enabled && point && point.fps === null) {
+        hint = "暂时没有有效的桌面合成帧数据。";
       }
       if (ui.foregroundStatus.textContent !== hint) ui.foregroundStatus.textContent = hint;
       ui.foregroundStatus.hidden = !hint;
@@ -415,7 +420,8 @@
     if (chart.source) {
       var trackingHint = window.ShiJingMetrics.fpsTrackingHint(current.fpsTracking);
       var sourceText = current.fps === null ? "" : current.fpsSource;
-      chart.source.textContent = sourceText || trackingHint;
+      chart.source.textContent = sourceText || (current.fpsTracking === "permission" ? "缺少采集权限" :
+        current.fpsTracking === "off" ? "暂无桌面帧数据" : trackingHint);
       chart.source.title = sourceText && trackingHint ? sourceText + " · " + trackingHint : chart.source.textContent;
     }
     if (!hasData) return;

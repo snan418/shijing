@@ -65,6 +65,16 @@ assert.equal(point.read, 0);
 assert.equal(point.fpsSeries, "presentmon:8");
 assert.equal(metrics.formatFps(point.fps), "87.2 FPS");
 assert.equal(metrics.values({fps:{value: NaN}}).fps, null);
+for (const value of [0.8, 1.6, 2.5, 60]) {
+  const unknown = metrics.values({fps: {source:"dwm", value}});
+  assert.equal(unknown.fps, null);
+  assert.equal(unknown.fpsTracking, "legacy");
+  assert.equal(metrics.values({fps:{source:"presentmon", value}}).fps, value);
+  assert.equal(metrics.values({fps:{source:"dwm", counter:"displayed", value}}).fps, value);
+}
+const denied = metrics.values({fpsTracking:"permission",fps:{source:"dwm",value:0.8}});
+assert.equal(denied.fps, null);
+assert.match(metrics.fpsTrackingHint(denied.fpsTracking), /权限/);
 assert.equal(metrics.lowestBattery([{percent: 70}, {percent: -1}, {percent: 0}]).percent, 0);
 
 const els = new Proxy({}, { get(obj, key) {
