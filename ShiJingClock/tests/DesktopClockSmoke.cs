@@ -187,7 +187,7 @@ internal static class DesktopClockSmoke
         var core = shell.WebCore;
         var startup = new WindowsStartup(Path.Combine(folder, "Startup"), Application.ExecutablePath);
         const string startupSwitch = "document.getElementById('desktopClock-startup')";
-        Check(await core.ExecuteScriptAsync("Android.getVersion()==='1.2.1' && document.querySelector('.version').textContent.includes('1.2.1')") == "true", "Windows and shared UI version");
+        Check(await core.ExecuteScriptAsync("Android.getVersion()==='2.1.0' && document.querySelector('.version').textContent.includes('2.1.0')") == "true", "Windows and shared UI version");
         if (restart)
         {
             await Task.Delay(600);

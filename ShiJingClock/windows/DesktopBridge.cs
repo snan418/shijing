@@ -15,7 +15,7 @@ namespace ShiJingClock.Windows
     [ClassInterface(ClassInterfaceType.AutoDual)]
     public sealed class DesktopBridge : IDisposable
     {
-        internal const string Version = "1.2.1";
+        internal const string Version = "2.1.0";
         private readonly WindowsStartup startup;
         private readonly WebShellForm owner;
         private readonly Action<string, string> callWeb;

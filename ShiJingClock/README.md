@@ -2,11 +2,11 @@
 
 **时静是一款适用于 Android 和 Windows 的桌面时钟。** 把手机横放在书桌上，或在电脑上打开全屏时钟，就能看到时间、天气和接下来的安排。需要专注时，可以开启番茄钟，或切到只显示时间的极简模式。
 
-**时静 1.2.1 · Windows x64 与 Android**　[安装与升级](#安装与升级) · [历史版本](https://github.com/snan418/shijing/releases)
+**时静 2.1.0 · Windows x64 与 Android**　[安装与升级](#安装与升级) · [历史版本](https://github.com/snan418/shijing/releases)
 
 ![时静横屏主页，左侧显示时间与秒环，右侧显示今日待办](docs/screenshots/shijing-home.png)
 
-## 1.2.1 · Windows 开机自启与桌面时钟
+## 2.1.0 · Windows 开机自启与桌面时钟
 
 在 **设置 → 显示** 中开启「开机自启」，下次登录当前 Windows 账户时会自动打开时静。默认关闭。开启后会在当前用户的启动文件夹中创建快捷方式，关闭后移除。移动程序或换用新版本后，请在新目录打开时静并重新开启此项。若曾在 Windows 启动应用中禁用时静，也需在那里启用。
 
@@ -64,11 +64,11 @@
 
 ## 安装与升级
 
-**Android**　使用 Android 7.0（API 24）或以上设备，打开 `ShiJingClock-v1.2.1.apk`。如系统提示，允许当前浏览器或文件管理器安装该 APK。已安装使用同一发布证书签名的旧版本时，可直接覆盖安装并保留本机数据。
+**Android**　使用 Android 7.0（API 24）或以上设备，打开 `ShiJingClock-v2.1.0.apk`。如系统提示，允许当前浏览器或文件管理器安装该 APK。已安装使用同一发布证书签名的旧版本时，可直接覆盖安装并保留本机数据。
 
 **Windows**　本地构建目录内可直接双击 `ShiJingClock.exe`。若下载的是 Windows x64 版 ZIP，请先完整解压。支持 Windows 10／11 x64，需要 .NET Framework 4.8 和 Microsoft Edge WebView2 Runtime。程序依赖同目录的 DLL 和 `www` 文件夹。[获取 WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
 
-Windows 和 Android 版均为 `1.2.1`。Android 应用包名为 `com.dsh.deskclock`，构建版本号为 `37`，高于上一版的 36。
+Windows 和 Android 版均为 `2.1.0`。Android 应用包名为 `com.dsh.deskclock`，构建版本号为 `38`。
 
 ## 时钟、天气与外观
 
