@@ -15,7 +15,8 @@ namespace ShiJingClock.Windows
     [ClassInterface(ClassInterfaceType.AutoDual)]
     public sealed class DesktopBridge : IDisposable
     {
-        internal const string Version = "2.0.0";
+        internal const string Version = "1.2.1";
+        private readonly WindowsStartup startup;
         private readonly WebShellForm owner;
         private readonly Action<string, string> callWeb;
         private readonly DesktopAi ai;
@@ -38,6 +39,8 @@ namespace ShiJingClock.Windows
             this.owner = owner;
             this.callWeb = callWeb;
             string folder = storageFolder ?? AppStorage.Root;
+            startup = new WindowsStartup(storageFolder == null ? Environment.GetFolderPath(Environment.SpecialFolder.Startup)
+                : Path.Combine(storageFolder, "Startup"), Application.ExecutablePath);
             ai = new DesktopAi(folder);
             courses = assets == null ? new DesktopCourseFiles(owner, callWeb) : new DesktopCourseFiles(owner, callWeb, assets);
             reminders = new DesktopReminders(owner, callWeb, Path.Combine(folder, "reminders.json"));
@@ -92,6 +95,8 @@ namespace ShiJingClock.Windows
             return settings.Count == 0 ? "" : Json(settings);
         }
         public bool desktopAlwaysOnTop() { return owner.TopMost; }
+        public string windowsStartupState() { return startup.State(); }
+        public string setWindowsStartup(bool enabled) { return startup.Set(enabled); }
         public void setAlwaysOnTop(bool enabled) { OnUi(() => owner.ApplyAlwaysOnTop(enabled)); }
         public void exitApp() { OnUi(owner.Quit); }
 

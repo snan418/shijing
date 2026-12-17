@@ -15,6 +15,12 @@ manifest = ElementTree.parse(root / "app/main/AndroidManifest.xml").getroot()
 number = manifest.attrib["{http://schemas.android.com/apk/res/android}versionName"]
 version = "ShiJingClock-v" + number
 assert f'Version = "{number}"' in (root / "windows/DesktopBridge.cs").read_text(encoding="utf-8")
+program = (root / "windows/Program.cs").read_text(encoding="utf-8")
+for attr in ("AssemblyVersion", "AssemblyFileVersion"):
+    assert f'{attr}("{number}.0")' in program
+assert f'AssemblyInformationalVersion("{number}")' in program
+assert f'version="{number}.0"' in (root / "windows/ShiJingClock.manifest").read_text(encoding="utf-8")
+assert f'return "{number}";' in (root / "app/main/java/com/dsh/deskclock/MainActivity.java").read_text(encoding="utf-8")
 assert f'时静 v{number}' in (root / "app/main/assets/www/index.html").read_text(encoding="utf-8")
 readme = root / "README.md"
 

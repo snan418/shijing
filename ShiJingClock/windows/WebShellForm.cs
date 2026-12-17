@@ -25,6 +25,7 @@ namespace ShiJingClock.Windows
         private readonly NotifyIcon tray;
         private readonly ContextMenuStrip trayMenu;
         private readonly ToolStripMenuItem desktopClock;
+        private readonly ToolStripMenuItem clockMode;
         private readonly DesktopBridge bridge;
         private readonly string assets;
         private readonly string profile;
@@ -66,6 +67,9 @@ namespace ShiJingClock.Windows
             trayMenu.Items.Add("打开时静", null, delegate { RestoreWindow(); });
             desktopClock = new ToolStripMenuItem("桌面时钟", null, delegate { CallWeb("desktopClockCommand", "\"enabled\""); });
             trayMenu.Items.Add(desktopClock);
+            clockMode = new ToolStripMenuItem("桌面时钟置顶", null, delegate { CallWeb("desktopClockCommand", "\"pinned\""); });
+            clockMode.Visible = false;
+            trayMenu.Items.Add(clockMode);
             trayMenu.Items.Add("桌面时钟设置", null, delegate { OpenClockTarget("display"); });
             trayMenu.Items.Add("切换全屏", null, delegate { RestoreWindow(); SetFullscreen(!fullscreen); });
             trayMenu.Items.Add("退出时静", null, delegate { Quit(); });
@@ -303,9 +307,11 @@ namespace ShiJingClock.Windows
             CallWeb("openPerformancePanel", "");
         }
 
-        internal void ClockEnabled(bool enabled, bool solo)
+        internal void ClockEnabled(bool enabled, bool solo, bool pinned)
         {
             desktopClock.Checked = enabled;
+            clockMode.Visible = enabled;
+            clockMode.Text = pinned ? "时钟跟随桌面" : "置顶并操作时钟";
             if (!enabled || !solo) return;
             if (initialized) Hide();
             else startWithClock = true;

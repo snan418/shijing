@@ -93,7 +93,7 @@ namespace ShiJingClock.Windows
             if (!NeedsMetrics) metrics = PerformanceOverlay.ClockSummary(null);
             if (next.options.enabled) Tick();
             else timer.Stop();
-            owner.ClockEnabled(next.options.enabled, first && next.options.solo);
+            owner.ClockEnabled(next.options.enabled, first && next.options.solo, next.options.pinned);
         }
 
         private void Tick()
@@ -102,6 +102,8 @@ namespace ShiJingClock.Windows
             bool newMinute = lastTick.Ticks / TimeSpan.TicksPerMinute != now.Ticks / TimeSpan.TicksPerMinute;
             if (newMinute && lastTick != DateTime.MinValue) command("refresh");
             lastTick = now;
+            if (newMinute && window != null && !window.IsDisposed && window.IsHandleCreated &&
+                !window.HasCurrentDesktop()) CloseWindow();
             if (window == null || window.IsDisposed || !window.IsHandleCreated)
             {
                 CloseWindow();
@@ -179,6 +181,8 @@ namespace ShiJingClock.Windows
             private Point down, initial;
             private bool pressed, moved;
             private IntPtr desktop;
+            private const int WsExTransparent = 0x20;
+            private static readonly IntPtr HwndBottom = new IntPtr(1);
             internal Point ScreenPosition { get; private set; }
 
             internal ClockWindow(bool pinned, Action<string> open, Action<string> command, Action<Point> save, Action reset)
@@ -224,7 +228,8 @@ namespace ShiJingClock.Windows
                 {
                     var cp = base.CreateParams;
                     cp.ExStyle |= 0x08000000 | 0x80; // No activation, tool window.
-                    if (state != null && state.options.Glass) cp.ExStyle |= Layered;
+                    if (!pinned) cp.ExStyle |= Layered | WsExTransparent;
+                    else if (state != null && state.options.Glass) cp.ExStyle |= Layered;
                     return cp;
                 }
             }
@@ -240,31 +245,47 @@ namespace ShiJingClock.Windows
             [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr window, ref Point location);
             [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after,
                 int x, int y, int width, int height, uint flags);
+            [DllImport("user32.dll")] private static extern IntPtr SendMessageTimeout(IntPtr window,
+                uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+
+            private static IntPtr WallpaperHost()
+            {
+                IntPtr shell = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Progman", null);
+                if (shell == IntPtr.Zero) return IntPtr.Zero;
+                // Explorer initially paints wallpaper inside the icon view. Request its
+                // separate wallpaper layer, then discover the resulting window hierarchy.
+                if (FindWindowEx(shell, IntPtr.Zero, "WorkerW", null) == IntPtr.Zero &&
+                    FindWindowEx(shell, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero)
+                {
+                    IntPtr result;
+                    SendMessageTimeout(shell, 0x052C, new IntPtr(0xD), new IntPtr(1), 2, 750, out result);
+                }
+                if (FindWindowEx(shell, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero)
+                    return shell;
+                // Older desktops have separate top-level workers for icons and wallpaper.
+                IntPtr host = IntPtr.Zero;
+                while ((host = FindWindowEx(IntPtr.Zero, host, "WorkerW", null)) != IntPtr.Zero)
+                {
+                    if (FindWindowEx(host, IntPtr.Zero, "SHELLDLL_DefView", null) == IntPtr.Zero) continue;
+                    return FindWindowEx(IntPtr.Zero, host, "WorkerW", null);
+                }
+                return IntPtr.Zero;
+            }
 
             internal void Attach()
             {
                 if (pinned) { StartSurface(); return; }
                 if (desktop != IntPtr.Zero) return;
-                // Explorer hosts the icon view under Progman or WorkerW depending on the Windows build.
-                foreach (var name in new[] { "Progman", "WorkerW" })
-                {
-                    IntPtr host = IntPtr.Zero;
-                    while ((host = FindWindowEx(IntPtr.Zero, host, name, null)) != IntPtr.Zero)
-                    {
-                        if (FindWindowEx(host, IntPtr.Zero, "SHELLDLL_DefView", null) == IntPtr.Zero) continue;
-                        if (AttachTo(host)) return;
-                    }
-                }
+                IntPtr host = WallpaperHost();
+                if (host != IntPtr.Zero && AttachTo(host)) return;
                 // Non-Explorer desktops can still show the clock below regular windows.
-                SetWindowPos(Handle, new IntPtr(1), 0, 0, 0, 0, 0x13);
+                SetWindowPos(Handle, HwndBottom, 0, 0, 0, 0, 0x13);
                 StartSurface();
             }
 
             internal bool AttachTo(IntPtr host)
             {
-                const int GwlStyle = -16, GwlExStyle = -20, WsChild = 0x40000000;
-                const int WsExNoRedirectionBitmap = 0x00200000, WsExLayered = 0x00080000;
-                const uint LwaAlpha = 2;
+                const int GwlStyle = -16, WsChild = 0x40000000;
                 int style = GetWindowLong(Handle, GwlStyle);
                 SetWindowLong(Handle, GwlStyle, (style & Int32.MaxValue) | WsChild);
                 SetParent(Handle, host);
@@ -274,21 +295,6 @@ namespace ShiJingClock.Windows
                     return false;
                 }
 
-                // On newer Explorer desktops the parent has no GDI surface. Give the clock
-                // its own opaque surface after reparenting, without transparent hit testing.
-                if (!state.options.Glass && (GetWindowLong(host, GwlExStyle) & WsExNoRedirectionBitmap) != 0)
-                {
-                    int exStyle = GetWindowLong(Handle, GwlExStyle);
-                    SetWindowLong(Handle, GwlExStyle, exStyle | WsExLayered);
-                    if (!SetLayeredWindowAttributes(Handle, 0, 255, LwaAlpha))
-                    {
-                        SetParent(Handle, IntPtr.Zero);
-                        SetWindowLong(Handle, GwlStyle, style);
-                        SetWindowLong(Handle, GwlExStyle, exStyle);
-                        MoveTo(ScreenPosition);
-                        return false;
-                    }
-                }
                 desktop = host;
                 MoveTo(ScreenPosition);
                 StartSurface();
@@ -297,7 +303,7 @@ namespace ShiJingClock.Windows
 
             internal void CheckDesktop()
             {
-                if (desktop == IntPtr.Zero) Attach();
+                if (!pinned && desktop == IntPtr.Zero) Attach();
                 if (!pressed) Place(ScreenPosition, Screen.PrimaryScreen.WorkingArea);
             }
 
@@ -306,8 +312,24 @@ namespace ShiJingClock.Windows
                 ScreenPosition = point;
                 if (desktop == IntPtr.Zero) { Location = point; return; }
                 ScreenToClient(desktop, ref point);
-                SetWindowPos(Handle, IntPtr.Zero, point.X, point.Y, Width, Height, 0x10);
-                if (lettering != null) lettering.Align(point, Size);
+                // Re-resolve the icon view on moves and periodic checks. Explorer may
+                // replace it, and HWND_TOP would put the clock over the icons again.
+                IntPtr after = FindWindowEx(desktop, IntPtr.Zero, "SHELLDLL_DefView", null);
+                if (lettering != null)
+                {
+                    lettering.Align(point, Size, after);
+                    after = lettering.Handle;
+                }
+                SetWindowPos(Handle, after, point.X, point.Y, Width, Height, 0x10);
+            }
+
+            internal bool HasCurrentDesktop()
+            {
+                if (pinned) return true;
+                // Changing wallpaper or restarting Explorer can replace either host.
+                IntPtr current = WallpaperHost();
+                return current == desktop && (desktop == IntPtr.Zero || GetParent(Handle) == desktop) &&
+                    (lettering == null || !lettering.IsDisposed && lettering.IsHandleCreated && GetParent(lettering.Handle) == desktop);
             }
 
             internal void Place(Point? point, Rectangle fallback)
@@ -362,8 +384,8 @@ namespace ShiJingClock.Windows
                 if (Size != size)
                 {
                     Size = size;
-                    if (!state.options.Glass || !pinned)
-                        using (var path = Rounded(0, 0, Width, Height, Px(state.options.Glass ? 23 : 19))) Region = new Region(path);
+                    if (pinned && !state.options.Glass)
+                        using (var path = Rounded(0, 0, Width, Height, Px(19))) Region = new Region(path);
                     if (Visible) Place(ScreenPosition, Screen.PrimaryScreen.WorkingArea);
                 }
             }
@@ -478,6 +500,7 @@ namespace ShiJingClock.Windows
             {
                 if (state == null) return;
                 DrawClock(e.Graphics, false, lettering == null);
+                if (!pinned && !alphaSurface) MaskWallpaperCorners(e.Graphics);
             }
 
             private void DrawClock(Graphics g, bool textOnly = false, bool showText = true)

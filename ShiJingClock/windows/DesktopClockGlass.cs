@@ -15,13 +15,36 @@ namespace ShiJingClock.Windows
             private bool alphaSurface;
             private Lettering lettering;
             private int paneOpacity = -1;
+            // Explorer may composite the full child bitmap even with a rounded HWND
+            // region. Paint the outside pixels with a reserved, fully transparent key.
+            private static readonly Color CornerKey = Color.FromArgb(1, 2, 3);
+
+            private bool SetWallpaperAlpha(byte alpha)
+            {
+                const uint ColorKey = 1, Alpha = 2;
+                return SetLayeredWindowAttributes(Handle, (uint)ColorTranslator.ToWin32(CornerKey), alpha, ColorKey | Alpha);
+            }
+
+            private void MaskWallpaperCorners(Graphics g)
+            {
+                g.ResetTransform();
+                g.SmoothingMode = SmoothingMode.None;
+                using (var outline = Rounded(0, 0, Width, Height, Px(state.options.Glass ? 23 : 19)))
+                using (var brush = new SolidBrush(CornerKey))
+                {
+                    outline.FillMode = FillMode.Alternate;
+                    outline.AddRectangle(ClientRectangle);
+                    g.FillPath(brush, outline);
+                }
+            }
+
             private byte GlassAlpha
             {
                 get { return (byte)(255 * (100 - Math.Min(75, Math.Max(0, state.options.transparency))) / 100); }
             }
 
             // Explorer's compositor-only desktop can discard UpdateLayeredWindow images on
-            // child windows. Keep a click-through text layer above the interactive glass.
+            // child windows. Keep both layers below desktop icons, with text above glass.
             private sealed class Lettering : Form
             {
                 private readonly ClockWindow clock;
@@ -42,13 +65,13 @@ namespace ShiJingClock.Windows
                     get
                     {
                         var cp = base.CreateParams;
-                        cp.ExStyle |= Layered | 0x20 | 0x08000000 | 0x80;
+                        cp.ExStyle |= Layered | WsExTransparent | 0x08000000 | 0x80;
                         return cp;
                     }
                 }
-                internal void Align(Point point, Size size)
+                internal void Align(Point point, Size size, IntPtr after)
                 {
-                    SetWindowPos(Handle, IntPtr.Zero, point.X, point.Y, size.Width, size.Height, 0x10);
+                    SetWindowPos(Handle, after, point.X, point.Y, size.Width, size.Height, 0x10);
                 }
                 internal bool UpdateInk()
                 {
@@ -75,6 +98,7 @@ namespace ShiJingClock.Windows
                 if (!state.options.Glass)
                 {
                     if (pinned) Opacity = .96;
+                    else SetWallpaperAlpha(255);
                     Refresh();
                     return;
                 }
@@ -87,8 +111,8 @@ namespace ShiJingClock.Windows
                     if (GetParent(layer.Handle) == desktop && layer.UpdateInk())
                     {
                         lettering = layer;
-                        MoveTo(ScreenPosition);
                         layer.Show();
+                        MoveTo(ScreenPosition);
                         Redraw();
                     }
                     else
@@ -108,7 +132,7 @@ namespace ShiJingClock.Windows
                 if (lettering != null)
                 {
                     if (!lettering.UpdateInk() || (paneOpacity != GlassAlpha &&
-                        !SetLayeredWindowAttributes(Handle, 0, GlassAlpha, 2)))
+                        !SetWallpaperAlpha(GlassAlpha)))
                     {
                         lettering.Dispose();
                         lettering = null;
@@ -128,9 +152,11 @@ namespace ShiJingClock.Windows
             private void UseOpaqueSurface()
             {
                 alphaSurface = false;
-                SetLayeredWindowAttributes(Handle, 0, 255, 2);
+                if (!pinned) SetWallpaperAlpha(255);
+                else SetLayeredWindowAttributes(Handle, 0, 255, 2);
                 BackColor = state.options.light ? Color.White : Color.FromArgb(7, 23, 38);
-                using (var path = Rounded(0, 0, Width, Height, Px(23))) Region = new Region(path);
+                if (pinned)
+                    using (var path = Rounded(0, 0, Width, Height, Px(23))) Region = new Region(path);
                 Refresh();
             }
 

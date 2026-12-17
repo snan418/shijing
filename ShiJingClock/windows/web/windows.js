@@ -125,6 +125,9 @@
       slider.value = options.transparency;
       percent.textContent = slider.value + "%";
       fields.hidden = !options.enabled;
+      modeHint.textContent = options.pinned
+        ? "始终置顶时，可点按快捷信息或右键调整时钟。关闭置顶后，时钟会回到桌面图标下方。"
+        : "跟随桌面时，图标显示在时钟上方，点击和框选均交给桌面。需要拖动或操作时钟时，请开启「始终置顶」。";
       refresh();
     }
     function toggle(name) {
@@ -137,10 +140,10 @@
     }
     function save() {
       try { localStorage.setItem(key, JSON.stringify(options)); }
-      catch (e) { section.querySelector(".hint").textContent = "本地存储空间不足，设置仅本次生效。"; }
+      catch (e) { hint.textContent = "本地存储空间不足，设置仅本次生效。"; }
       sync();
     }
-    function option(parent, name, label, detail) {
+    function option(parent, name, label, detail, onChange) {
       var row = element("label"), copy = element("span"), input = element("input"), knob = element("span");
       row.className = "switch-row";
       copy.className = "switch-copy";
@@ -148,13 +151,37 @@
       if (detail) copy.append(element("small", detail));
       input.type = "checkbox";
       input.id = "desktopClock-" + name;
-      input.addEventListener("change", function () { toggle(name); });
-      inputs[name] = input;
+      input.addEventListener("change", onChange || function () { toggle(name); });
+      if (!onChange) inputs[name] = input;
       knob.className = "switch";
       knob.setAttribute("aria-hidden", "true");
       row.append(copy, input, knob);
       parent.append(row);
+      return input;
     }
+    // Startup is a Windows setting shared by all copies of the app, independent of clock preferences.
+    var startup = option(section, "startup", "开机自启", "登录当前 Windows 账户后自动打开时静", function () {
+      var wanted = startup.checked;
+      var result;
+      try { result = bridge.setWindowsStartup(wanted); } catch (e) { result = "error"; }
+      showStartup(result, wanted);
+    });
+    var startupDetail = startup.closest("label").querySelector("small");
+    startupDetail.setAttribute("role", "status");
+    function showStartup(result, wanted) {
+      startup.checked = result === "on";
+      if (result === "conflict") startupDetail.textContent = "启动文件夹中已有同名快捷方式，请先检查该文件。";
+      else if (result === "moved") startupDetail.textContent = "自启指向另一份时静。开启此项可改为当前版本。";
+      else if (result === "error" || (wanted !== undefined && startup.checked !== wanted)) {
+        if (wanted !== undefined) startup.checked = !wanted;
+        startupDetail.textContent = "无法访问启动文件夹，请检查权限后重试。";
+      } else startupDetail.textContent = "登录当前 Windows 账户后自动打开时静";
+    }
+    function readStartup() {
+      try { showStartup(bridge.windowsStartupState()); } catch (e) { showStartup("error"); }
+    }
+    readStartup();
+    window.addEventListener("focus", readStartup);
     option(section, "enabled", "桌面时钟", "独立显示时间、日期和快捷信息，关闭主窗口后仍可用");
     var choices = element("div"), cards = {};
     choices.className = "clock-presets";
@@ -187,7 +214,10 @@
     });
     slider.addEventListener("change", save);
     opacityRow.append(element("span", "背景透明度"), slider, percent);
-    fields.append(choices, opacityRow);
+    var modeHint = element("p");
+    modeHint.className = "hint";
+    option(fields, "pinned", "始终置顶");
+    fields.append(modeHint, choices, opacityRow);
     var grid = element("div");
     grid.className = "pc-metric-switches";
     option(grid, "schedule", "日程");
@@ -195,7 +225,6 @@
     option(grid, "courses", "课表");
     option(grid, "performance", "性能");
     option(grid, "ai", "AI 问答");
-    option(grid, "pinned", "始终置顶");
     option(grid, "locked", "锁定位置");
     option(grid, "large", "放大显示");
     option(grid, "light", "浅色背景");
@@ -203,7 +232,7 @@
     option(fields, "solo", "启动时仅显示桌面时钟", "打开时静后将主窗口收至系统托盘");
     addActions(fields, [action("回到右下角", function () { bridge.resetDesktopClockPosition(); }),
       action("仅看桌面时钟", function () { chrome.webview.postMessage("hideMain"); })]);
-    var hint = element("p", "默认贴在桌面上。拖动可移动，右键可调整。日程显示有日期的安排，待办显示未设日期的事项。关闭五项快捷信息可只看时间和日期。");
+    var hint = element("p", "右键系统托盘中的时静图标可切换置顶和跟随桌面。关闭五项快捷信息可只看时间和日期。");
     hint.className = "hint";
     section.append(fields, hint);
     document.querySelector('[data-page="display"]').prepend(section);
