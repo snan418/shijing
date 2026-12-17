@@ -39,6 +39,7 @@
   };
 
   var els = {};
+  var refreshDesktopClock = function () {};
 
   function pad2(n) {
     return n < 10 ? "0" + n : String(n);
@@ -89,6 +90,22 @@
     window.ShiJingPerformance.init(function () { openPanel("performance"); }, toast);
     window.ShiJingPomodoro.init(function () { openPanel("pomodoro"); }, toast);
     document.getElementById("courseShortcut").addEventListener("click", function () { openPanel("courses"); });
+    if (window.mountDesktopClock) {
+      refreshDesktopClock = window.mountDesktopClock(settings, function (target) {
+        if (document.body.classList.contains("modal-open") || document.querySelector("dialog[open]")) {
+          toast("请先完成当前操作");
+          return;
+        }
+        if (target === "ai") { els.aiOpen.click(); }
+        else if (target === "add") {
+          openTaskModal(null);
+          els.taskModalTitle.textContent = "新建待办";
+          els.taskDate.value = els.taskTime.value = "";
+        } else if (["display", "schedule", "courses", "performance", "pomodoro"].indexOf(target) >= 0) {
+          openPanel(target);
+        }
+      });
+    }
     applyAll();
     renderSchedule();
     syncActivity();
@@ -128,6 +145,7 @@
   }
 
   function syncSeconds() {
+    refreshDesktopClock();
     els.secondsWrap.classList.toggle("hidden", !settings.showSeconds);
     els.secondsWrap.parentElement.parentElement.classList.toggle("no-seconds", !settings.showSeconds);
     if (active) {
@@ -148,6 +166,7 @@
   }
 
   function syncFormat() {
+    refreshDesktopClock();
     els.formatSeg.querySelectorAll("button").forEach(function (btn) {
       btn.classList.toggle("active", (btn.getAttribute("data-format") === "24") === settings.use24h);
     });
@@ -710,6 +729,7 @@
   }
 
   function renderSchedule() {
+    refreshDesktopClock();
     var list = els.scheduleList;
     list.innerHTML = "";
     var items = sortedTodos();
@@ -1044,6 +1064,7 @@
       els.aiKey.value = "";
       els.aiKey.placeholder = config.hasKey ? "已保存，留空保留原密钥" : "输入服务提供的密钥";
       els.aiConfigState.textContent = config.hasKey ? "已配置" : "未配置";
+      refreshDesktopClock();
       return config;
     }
     loadConfig();

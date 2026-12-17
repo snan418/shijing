@@ -60,7 +60,7 @@ for file in (root / "windows/web").rglob("*"):
 windows_files["README.md"] = readme
 screenshots = sorted((root / "docs/screenshots").glob("*.png"))
 assert {path.name for path in screenshots} == {
-    "windows-clock.png", "windows-performance.png",
+    "windows-clock.png", "windows-performance.png", "windows-desktop-clock.png",
     "shijing-home.png", "shijing-rings.png", "shijing-orbit.png"
 }
 for image in screenshots:
@@ -91,7 +91,7 @@ files = [root / name for name in ("build.py", ".gitignore", "tools/strip_method_
                                   "pc-monitor/phonebox_bridge.py", "README.md")]
 files.extend(screenshots)
 files.append(root / "tools/package_release.py")
-files.extend((root / "tests").glob("*.mjs"))
+files.extend(path for path in (root / "tests").iterdir() if path.suffix in (".mjs", ".cs"))
 files.extend(path for path in (root / "app").rglob("*") if path.is_file())
 files.extend(path for path in (root / "windows").rglob("*") if path.suffix in (".cs", ".ps1", ".js", ".css", ".config", ".manifest"))
 def in_archive(file):

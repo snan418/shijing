@@ -170,4 +170,4 @@ assert.equal(tones, 1);
 assert.equal(app.element("Toggle").textContent, "开始专注");
 app.tick(2000);
 assert.equal(tones, 1);
-console.log("1.9.1 Pomodoro focus, pause, restart, finish, and reminder recovery passed");
+console.log("2.0.0 Pomodoro focus, pause, restart, finish, and reminder recovery passed");

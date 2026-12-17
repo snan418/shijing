@@ -15,13 +15,14 @@ namespace ShiJingClock.Windows
     [ClassInterface(ClassInterfaceType.AutoDual)]
     public sealed class DesktopBridge : IDisposable
     {
-        internal const string Version = "1.9.1";
+        internal const string Version = "2.0.0";
         private readonly WebShellForm owner;
         private readonly Action<string, string> callWeb;
         private readonly DesktopAi ai;
         private readonly DesktopCourseFiles courses;
         private readonly DesktopReminders reminders;
         private readonly DesktopCourseWidget widget;
+        private readonly DesktopClock clock;
         private readonly PerformanceOverlay performanceOverlay;
         private readonly string legacySettings;
         private readonly PcHost host = new PcHost();
@@ -41,6 +42,8 @@ namespace ShiJingClock.Windows
             courses = assets == null ? new DesktopCourseFiles(owner, callWeb) : new DesktopCourseFiles(owner, callWeb, assets);
             reminders = new DesktopReminders(owner, callWeb, Path.Combine(folder, "reminders.json"));
             widget = new DesktopCourseWidget(owner, folder, () => callWeb("openCoursePanel", ""));
+            clock = new DesktopClock(owner, folder, widget.NextCourse,
+                command => callWeb("desktopClockCommand", Json(command)));
             performanceOverlay = new PerformanceOverlay(owner, folder, owner.ShowPerformancePage, () =>
             {
                 RefreshMonitor();
@@ -129,12 +132,24 @@ namespace ShiJingClock.Windows
 
         public void setPerformanceOverlayMetrics(string csv) { OnUi(() => performanceOverlay.SetMetrics(csv)); }
 
+        public void setDesktopClock(string json)
+        {
+            OnUi(() =>
+            {
+                bool before = clock.NeedsMetrics;
+                clock.Configure(json);
+                if (before != clock.NeedsMetrics) RefreshMonitor();
+            });
+        }
+
+        public void resetDesktopClockPosition() { OnUi(clock.ResetPosition); }
+
         public void setForegroundFrameTracking(bool enabled) { OnUi(() => host.SetForegroundFrameTracking(enabled)); }
 
         private void RefreshMonitor()
         {
             monitorGeneration++;
-            monitor.Enabled = showMetrics || performanceOverlay.Enabled;
+            monitor.Enabled = showMetrics || performanceOverlay.Enabled || clock.NeedsMetrics;
             if (monitor.Enabled) PollMetrics();
         }
 
@@ -148,6 +163,7 @@ namespace ShiJingClock.Windows
                 var snapshot = await Task.Run(() => host.GetSnapshot());
                 if (disposed || generation != monitorGeneration) return;
                 if (performanceOverlay.Enabled) performanceOverlay.Update(snapshot);
+                if (clock.NeedsMetrics) clock.SetMetrics(snapshot);
                 if (showMetrics) callWeb("onPcPerformance", Json(new {
                     status = snapshot.Status, message = snapshot.Message, sample = snapshot.Sample, transport = "local"
                 }));
@@ -157,6 +173,7 @@ namespace ShiJingClock.Windows
                 if (showMetrics && !disposed && generation == monitorGeneration)
                     callWeb("onPcPerformance", Json(new { status = "waiting", message = "暂时无法读取本机性能指标", transport = "local" }));
                 if (!disposed && generation == monitorGeneration && performanceOverlay.Enabled) performanceOverlay.Update(null);
+                if (!disposed && generation == monitorGeneration && clock.NeedsMetrics) clock.SetMetrics(null);
             }
             finally { readingMetrics = false; }
         }
@@ -277,7 +294,7 @@ namespace ShiJingClock.Windows
         public void exportCourseBackup(string data) { courses.ExportCourseBackup(data); }
         public int courseWidgetTransparency() { return widget.Transparency; }
         public void setCourseWidgetTransparency(int amount) { OnUi(() => widget.SetTransparency(amount)); }
-        public void updateCourseWidget(string data) { OnUi(() => widget.Update(data)); }
+        public void updateCourseWidget(string data) { OnUi(() => { widget.Update(data); clock.RefreshCourse(); }); }
         public void showDesktopCourseWidget() { OnUi(widget.ShowWidget); }
 
         void IDisposable.Dispose() { Dispose(); }
@@ -288,6 +305,7 @@ namespace ShiJingClock.Windows
             disposed = true;
             brightness.Dispose();
             monitor.Dispose();
+            clock.Dispose();
             performanceOverlay.Dispose();
             if (sharing != null && !sharing.IsDisposed) sharing.Close();
             widget.Dispose();

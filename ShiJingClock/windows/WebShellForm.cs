@@ -24,10 +24,12 @@ namespace ShiJingClock.Windows
         private readonly Label loading;
         private readonly NotifyIcon tray;
         private readonly ContextMenuStrip trayMenu;
+        private readonly ToolStripMenuItem desktopClock;
         private readonly DesktopBridge bridge;
         private readonly string assets;
         private readonly string profile;
         private bool initialized;
+        private bool startWithClock;
         private bool willQuit;
         private bool applicationVisible;
         private bool fullscreen;
@@ -62,6 +64,9 @@ namespace ShiJingClock.Windows
             if (appIcon != null) Icon = appIcon;
             trayMenu = new ContextMenuStrip();
             trayMenu.Items.Add("打开时静", null, delegate { RestoreWindow(); });
+            desktopClock = new ToolStripMenuItem("桌面时钟", null, delegate { CallWeb("desktopClockCommand", "\"enabled\""); });
+            trayMenu.Items.Add(desktopClock);
+            trayMenu.Items.Add("桌面时钟设置", null, delegate { OpenClockTarget("display"); });
             trayMenu.Items.Add("切换全屏", null, delegate { RestoreWindow(); SetFullscreen(!fullscreen); });
             trayMenu.Items.Add("退出时静", null, delegate { Quit(); });
             tray = new NotifyIcon { Text = "时静", Icon = appIcon ?? SystemIcons.Application, ContextMenuStrip = trayMenu };
@@ -181,6 +186,8 @@ namespace ShiJingClock.Windows
             loading.Visible = false;
             tray.Visible = true;
             UpdateVisibility();
+            if (startWithClock && desktopClock.Checked) Hide();
+            startWithClock = false;
         }
 
         private void KeepLocalPage(object sender, CoreWebView2NavigationStartingEventArgs args)
@@ -195,6 +202,7 @@ namespace ShiJingClock.Windows
             if (!IsAppPage(args.Source)) return;
             string command = args.WebMessageAsJson;
             if (command == "\"fullscreen\"") SetFullscreen(!fullscreen);
+            if (command == "\"hideMain\"" && initialized && desktopClock.Checked) Hide();
             if (command == "\"leaveFullscreen\"" && fullscreen) SetFullscreen(false);
         }
 
@@ -293,6 +301,20 @@ namespace ShiJingClock.Windows
         {
             RestoreWindow();
             CallWeb("openPerformancePanel", "");
+        }
+
+        internal void ClockEnabled(bool enabled, bool solo)
+        {
+            desktopClock.Checked = enabled;
+            if (!enabled || !solo) return;
+            if (initialized) Hide();
+            else startWithClock = true;
+        }
+
+        internal void OpenClockTarget(string target)
+        {
+            RestoreWindow();
+            CallWeb("openDesktopTarget", new JavaScriptSerializer().Serialize(target));
         }
 
         private void SetFullscreen(bool enabled)

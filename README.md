@@ -2,24 +2,32 @@
 
 **时静是一款适用于 Android 和 Windows 的桌面时钟。** 把手机横放在书桌上，或在电脑上打开全屏时钟，就能看到时间、天气和接下来的安排。需要专注时，可以开启番茄钟，或切到只显示时间的极简模式。
 
-[下载 Android 版](https://github.com/snan418/shijing/releases/download/v1.9.1/ShiJingClock-v1.9.1.apk) · [下载 Windows x64 版](https://github.com/snan418/shijing/releases/download/v1.9.1/ShiJingClock-v1.9.1-Windows-x64.zip) · [查看 1.9.1 发布说明](https://github.com/snan418/shijing/releases/tag/v1.9.1)
+[下载 Windows x64 版](https://github.com/snan418/shijing/releases/download/v2.0.0/ShiJingClock-v2.0.0-Windows-x64.zip) · [下载 Android 版](https://github.com/snan418/shijing/releases/download/v2.0.0/ShiJingClock-v2.0.0.apk) · [双端源码](https://github.com/snan418/shijing/releases/download/v2.0.0/ShiJingClock-v2.0.0-Source.zip) · [2.0.0 发布说明](https://github.com/snan418/shijing/releases/tag/v2.0.0) · [历史版本](https://github.com/snan418/shijing/releases)
 
 ![时静横屏主页，左侧显示时间与秒环，右侧显示今日待办](ShiJingClock/docs/screenshots/shijing-home.png)
 
-## 1.9.1 · 修复帧率固定显示 0.8 FPS
+## 2.0.0 · Windows 桌面时钟
 
-**查看游戏帧率时，请让游戏保持在前台。** 在 Windows 版的「设置 → 性能检测」里开启「前台应用帧率」和「性能悬浮窗」，在悬浮窗内容中勾选帧率，再切换到游戏。也可以在已配对的 Android 手机上查看。
+打开 **设置 → 显示 → 桌面时钟**，点「仅看桌面时钟」收起主窗口。也可右键系统托盘里的时静图标打开或关闭小窗。选择「启动时仅显示桌面时钟」后，下次运行时静会自动收起主窗口。
 
-1.9.1 移除了会随查询次数增加的桌面帧编号。前台应用和桌面合成现在分别采集，缺少有效样本时会清除上一次读数。
+在显示设置中点选预设，或右键小窗选择「时钟预设」。默认的「流光」使用薄荷色秒环，「翻页」将时分放进四张数字卡片，「星轨」把指针表盘和数字时间并排显示。「山岚」保留原有的不透明山景。
 
-| 看到的状态 | 如何处理 |
+前三种预设可在显示设置中调节背景透明度（0% 至 75%，默认 38%）。数值越高，背后的壁纸越清晰。壁纸较花时可降低透明度。开启「浅色背景」会同步切换为深色文字。
+
+![Windows 桌面时钟，五项快捷信息均已开启，日程和课表为演示数据](ShiJingClock/docs/screenshots/windows-desktop-clock.png)
+
+小窗默认跟随 Windows 桌面。按住拖动可改变位置。右键或点右上角「···」可选择始终置顶、锁定位置、切换深浅背景、重置位置和选择快捷信息。需要更大的字，可在显示设置中开启「放大显示」。时制与秒数跟随主时钟。关闭全部快捷信息可只显示日期和时间。
+
+| 点击位置 | 显示内容与操作 |
 | --- | --- |
-| 切换应用或等待画面 | 将要测量的游戏或应用切到前台，等它开始连续输出画面。 |
-| 缺少采集权限 | 查看[Windows 权限说明](#实时帧率)。时静不会自动更改账户权限。 |
-| 暂无桌面帧数据 | 当前处于桌面合成模式，系统没有提供有效计数。要测量游戏，请开启「前台应用帧率」。 |
-| 手机提示升级电脑端 | 将 Windows 版也升级到 1.9.1。新版手机会忽略旧版电脑端无法验证的桌面帧率。 |
+| 时间、日期 | 点时间打开番茄钟，点日期打开日程。 |
+| 日程 | 优先显示接下来一条未完成的安排，没有后续安排时显示最近逾期的一条。 |
+| 待办 | 显示未设日期的待办数量和第一条内容，点「＋」直接新建待办。 |
+| 课表 | 查看当前或下一节课的时间、课程和教室，点按进入课表。 |
+| 性能 | 显示本机 CPU 和内存占用率，点按查看详细指标。启用此项会在主窗口隐藏时继续采集。 |
+| AI | 显示接口配置状态，点按打开 AI 问答。配置和发送方式与主窗口相同。 |
 
-[下载双端源码](https://github.com/snan418/shijing/releases/download/v1.9.1/ShiJingClock-v1.9.1-Source.zip) · [全部历史版本](https://github.com/snan418/shijing/releases)
+小窗开启后，选中的内容可在桌面上直接看到。共享屏幕前可在托盘关闭小窗。退出时静会同时关闭小窗。
 
 ## 轻点表盘，切换时迹
 
@@ -50,11 +58,11 @@
 
 ## 安装与升级
 
-**Android**　使用 Android 7.0（API 24）或以上设备，打开 `ShiJingClock-v1.9.1.apk`。如系统提示，允许当前浏览器或文件管理器安装该 APK。已安装使用同一发布证书签名的旧版本时，可直接覆盖安装并保留本机数据。
+**Android**　使用 Android 7.0（API 24）或以上设备，打开 `ShiJingClock-v2.0.0.apk`。如系统提示，允许当前浏览器或文件管理器安装该 APK。已安装使用同一发布证书签名的旧版本时，可直接覆盖安装并保留本机数据。
 
 **Windows**　本地构建目录内可直接双击 `ShiJingClock.exe`。若下载的是 Windows x64 版 ZIP，请先完整解压。支持 Windows 10／11 x64，需要 .NET Framework 4.8 和 Microsoft Edge WebView2 Runtime。程序依赖同目录的 DLL 和 `www` 文件夹。[获取 WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
 
-Windows 和 Android 版均为 `1.9.1`。Android 应用包名为 `com.dsh.deskclock`，构建版本号为 `35`。
+Windows 和 Android 版均为 `2.0.0`。Android 应用包名为 `com.dsh.deskclock`，构建版本号为 `36`。
 
 ## 时钟、天气与外观
 

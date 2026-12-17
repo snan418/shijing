@@ -1,3 +1,74 @@
+.clock-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(82px, 45%), 1fr));
+  gap: 7px;
+  margin: 12px 0;
+}
+.clock-presets button {
+  min-width: 0;
+  padding: 4px 4px 6px;
+  border: 1px solid #d4f4ff29;
+  border-radius: 13px;
+  background: #ffffff06;
+  font-size: 12px;
+  color: #bed1de;
+}
+.clock-presets button:hover { background: #ffffff10; }
+.clock-presets button[aria-pressed=true] {
+  border-color: #a3edd9;
+  background: #8aecd51c;
+  color: #b0f8e7;
+}
+.clock-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 43px;
+  margin-bottom: 5px;
+  border-radius: 9px;
+  box-shadow: inset 0 1px 1px #ffffff65, inset 0 -1px 2px #d5faff40;
+  background: linear-gradient(145deg, #628c9e, #1b3246 55%, #356859);
+}
+.clock-face i { color: white; font: 600 16px "Segoe UI", sans-serif; }
+.clock-flow::after, .clock-orbit::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid #9ff3df;
+  border-left-color: #9ff3df42;
+}
+.clock-flip { background: linear-gradient(135deg, #7776a4, #2f294c 65%, #585175); }
+.clock-flip i {
+  padding: 3px;
+  border-radius: 4px;
+  background: linear-gradient(#ffffff32 48%, #19182b 49% 52%, #ffffff18 53%);
+}
+.clock-orbit { background: linear-gradient(145deg, #916856, #392e37 65%, #6d4732); }
+.clock-orbit::before {
+  width: 18px;
+  height: 18px;
+  border: 1px solid #ffdca4;
+  background: conic-gradient(transparent 0 33deg, #ffe5b5 34deg 44deg, transparent 45deg 290deg, white 291deg 301deg, transparent 302deg);
+}
+.clock-orbit i { font-size: 13px; }
+.clock-classic {
+  background: linear-gradient(160deg, transparent 65%, #112133 66%), linear-gradient(22deg,#253c4b 30%,transparent 31%), #213b58;
+  box-shadow: none;
+}
+.clock-transparency:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  padding: 3px 0 10px;
+  color: #d6e6ef;
+}
+.clock-transparency input { flex: 1; min-width: 0; accent-color: #a4e6d6; }
+.clock-transparency input:focus-visible { outline: 2px solid #a4e6d6; outline-offset: 3px; }
+.clock-transparency output { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
+
 .pc-share-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

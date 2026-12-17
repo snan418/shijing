@@ -174,6 +174,13 @@ namespace ShiJingClock.Windows
             }
         }
 
+        internal static string ClockSummary(PcSnapshot snapshot)
+        {
+            var data = snapshot == null ? null : snapshot.Sample;
+            return "CPU  " + Percent(Number(Value(data, "cpu"), "percent")) +
+                "     内存  " + Percent(Number(Value(data, "memory"), "percent"));
+        }
+
         private static object Value(object source, string key)
         {
             var dict = source as IDictionary;

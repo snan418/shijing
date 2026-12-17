@@ -36,6 +36,21 @@ namespace ShiJingClock.Windows
 
         internal int Transparency { get; private set; }
 
+        internal string NextCourse(DateTimeOffset now)
+        {
+            long stamp = now.ToUnixTimeMilliseconds();
+            foreach (var item in rows)
+            {
+                if (item == null || String.IsNullOrWhiteSpace(item.name) || item.end <= stamp ||
+                    item.start < 0 || item.start > 253402300799999) continue;
+                DateTime start = DateTimeOffset.FromUnixTimeMilliseconds(item.start).LocalDateTime;
+                string when = item.start <= stamp ? "上课中" :
+                    start.ToString(start.Date == now.LocalDateTime.Date ? "HH:mm" : "M/d HH:mm");
+                return when + "  " + item.name + (String.IsNullOrWhiteSpace(item.room) ? "" : " · " + item.room);
+            }
+            return "暂无后续课程";
+        }
+
         internal DesktopCourseWidget(Form owner, string folder, Action openCourses)
         {
             this.owner = owner;
